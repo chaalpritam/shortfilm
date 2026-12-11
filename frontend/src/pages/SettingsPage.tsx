@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { api, SettingsView } from "../api";
+import { api, SettingsView, Stage } from "../api";
+
+const STAGE_LABELS: Partial<Record<Stage, string>> = { qa: "QA", lookdev: "Look dev" };
 
 export default function SettingsPage() {
   const [view, setView] = useState<SettingsView | null>(null);
@@ -41,7 +43,7 @@ export default function SettingsPage() {
               const options = view.providers.filter((p) => p.stages.includes(stage) && !p.upload_only);
               return (
                 <tr key={stage}>
-                  <th>{stage}</th>
+                  <th>{STAGE_LABELS[stage] ?? stage}</th>
                   <td>
                     <select
                       value={view.stage_defaults[stage] ?? ""}
