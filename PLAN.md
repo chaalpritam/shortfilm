@@ -1,0 +1,165 @@
+# Shortfilm — Build Plan
+
+Turn a locked ("bound") short-film script into a finished short film:
+
+```
+Script ─► Breakdown ─► Storyboard + ─► Blockout ─► Keyframes ─► QA ─► Shot videos ─► QA ─► Final cut
+          (scenes,     scratch audio   (Blender)   (Nano Banana,      (Seedance,           (FFmpeg,
+           shots,      + animatic                   Midjourney…)       Kling, Veo, Wan…)    grade, audio)
+           bible)
+   ▲           ▲              ▲             ▲            ▲                  ▲                  ▲
+   └──────────── user reviews at every gate: edit · pick variant · regenerate · override ───────┘
+```
+
+**Guiding principle:** every stage produces reviewable, versioned artifacts. Nothing is
+overwritten; each shot keeps all its versions with one marked *active*. Changing anything
+marks everything downstream as *stale* so only what is affected gets regenerated.
+
+The three highest-leverage quality features are **identity kits**, **dialogue-driven timing**
+and the **auto-QA critic**. If time is short, prioritise those.
+
+---
+
+## Architecture
+
+| Layer | Choice | Why |
+|---|---|---|
+| Backend | Python 3.12+, FastAPI, SQLModel | Blender's `bpy` is Python; one language end-to-end |
+| DB | SQLite (Postgres later if hosted) | Local-first, zero setup |
+| Jobs | Built-in persistent async job queue (DB-backed) | Long renders/generations; no Redis needed locally |
+| Live progress | Server-Sent Events | Simple, one-way, works with plain fetch |
+| Storage | `data/projects/<id>/…` folder tree | Human-browsable; open in Blender/Resolve directly |
+| Frontend | React + Vite + TypeScript | One screen per stage |
+| Blender | `blender -b file.blend -P build_shot.py -- shot.json` | Headless, scriptable, reproducible |
+| Providers | `ImageProvider` / `VideoProvider` / `TTSProvider` / `LLMProvider` adapters + registry | Swap models per project or per shot |
+
+**Data model:** `Project → Scene → Shot → Asset (versioned) ; Job ; CostEntry`
+
+- `Asset` covers everything produced: script, shot list, storyboard, dialogue audio,
+  blockout video, control passes, reference sheets, keyframes, video takes, final cut.
+- Each asset records **prompt, seed, provider, model, params, inputs, cost** (reproducibility).
+- `AssetInput` edges form the lineage graph → stale propagation.
+
+---
+
+## Phase 0 — Foundation
+- Repo, project folder layout, DB schema (Project / Scene / Shot / Asset / Job / CostEntry).
+- Job queue with live progress (SSE), cancel, crash recovery.
+- Settings: API keys (stored locally, never echoed back), default provider per stage.
+- **Cost tracking:** estimate before run, actual after; per-project **budget** with enforcement;
+  **draft vs. final** quality mode.
+- **Versioning & dependency tracking:** asset versions, active selection, lineage, stale flags.
+- Provider adapter interfaces + registry, with `mock` (offline placeholder output) and
+  `manual` (user uploads, e.g. Midjourney without an API) adapters.
+- Minimal UI: projects, project dashboard (stages, jobs, budget), settings.
+
+**Done when:** create a project, run a demo job, watch live progress, see the produced asset,
+its cost against budget, and stale propagation when an input changes.
+
+## Phase 1 — Script ingest, breakdown & bible
+- Parse **Fountain**, **Final Draft .fdx**, **PDF** → scenes (INT/EXT, location, time, characters,
+  action, dialogue).
+- LLM breakdown → structured **shot list** per scene: shot size, lens, camera move, blocking
+  beats, duration, dialogue, mood/lighting.
+- **Continuity tracker:** per-shot wardrobe state, props in hand, injuries/dirt, time of day,
+  weather — auto-extracted, editable, injected into every downstream prompt.
+- **Film-grammar linter:** 180° rule, eyelines, screen direction, coverage sufficiency.
+- **Bible:** characters, locations, look/style references (filled out in Phase 3).
+- User: edit/split/merge/reorder shots, change camera/lens, lock scenes.
+
+## Phase 1.5 — Storyboards, scratch audio & timed animatic
+- **Scratch dialogue via TTS** right after breakdown → **shot durations from real line lengths**.
+- Cheap sketch **storyboard frames** per shot → approve framing/coverage before 3D or expensive gen.
+- Timed **animatic** (boards + scratch dialogue + temp music) to judge pacing early.
+
+## Phase 2 — 3D blockout in Blender
+- `build_shot.py` reads shot JSON → set from **proxy assets** (location templates, low-poly props),
+  **mannequins** with a **pose library** driven by script verbs (sit, walk, reach, look-at),
+  movement along blocking paths.
+- **Lighting blockout:** key direction, sun position, practicals matched to time of day.
+- **Camera rig** with real focal length / sensor; moves (dolly, pan, push-in); data flows into prompts.
+- Render per shot (EEVEE/Workbench) + **control passes**: depth, normals, pose skeleton,
+  edges (canny), **per-character ID masks**.
+- Blockout animatic (replaces storyboard animatic, keeps timing).
+- User: regenerate a shot, tweak camera in UI, or **Open in Blender** → edit → re-render
+  (manual edits are picked up).
+
+## Phase 3 — Look development & keyframes
+- **Look bible:** style frames, palette, contrast, film stock, grain, lens character.
+- **Identity kits:** character turnaround (front/¾/side/back), face close-up, expressions,
+  wardrobe per scene; optional per-character LoRA where a provider supports it.
+- **Location kits:** establishing + reverse angles per set for matched shot/reverse coverage.
+- Keyframes per shot (2–4 variants, first and optional last frame) from: shot JSON + bible +
+  continuity + **blockout frame / depth as composition control** + identity references.
+- Providers: **Nano Banana** (Gemini image, official API, multi-reference — default),
+  **Midjourney** (verify API availability; fallback `manual` upload adapter), Flux + ControlNet,
+  GPT-image, Ideogram.
+- User: provider per shot, variant count, pick hero, inpaint/edit, regenerate.
+
+## Phase 3.5 — Auto-QA critic (reused in Phase 4)
+- Vision model scores each frame/clip: identity match vs. kit, continuity correctness,
+  **composition match vs. blockout** (depth/silhouette IoU), artifacts (hands, faces,
+  flicker, morphing, garbled text).
+- Auto-retry failures within a per-shot budget; surface the top takes with reasons.
+
+## Phase 4 — Video generation per shot
+| Mode | Inputs | Best for |
+|---|---|---|
+| Image → video | keyframe + motion prompt | most shots |
+| First + last frame | 2 keyframes | controlled moves, transitions |
+| Video → video / control | blockout + depth/pose + keyframe | exact blocking & camera |
+
+- Models: **Seedance**, Kling, Veo, Runway, Luma, **Wan VACE** (open, depth/pose control).
+  Verify each API's current capabilities before writing its adapter.
+- **Smart routing:** classify shot (dialogue CU, action wide, landscape, VFX) → suggest model;
+  learn from approvals ("which model won" log). User can always override.
+- **Handles:** generate ~1 s extra head/tail for trim room.
+- Auto-split long shots and chain (last frame → next first frame).
+- **Content-filter fallback:** rephrase or route to another model on refusal.
+- User: model per shot, multiple takes, side-by-side compare vs. blockout, approve.
+
+## Phase 5 — Assembly, finishing & export
+- Timeline from approved takes using blockout timing; **cut on action** points from blockout.
+- Missing shots fall back to blockout clip → the film always plays end to end.
+- **Finishing:** color-match every shot to a reference frame, film LUT, unified grain,
+  upscale (4K), frame interpolation to 24 fps, deflicker.
+- **Audio:** loudness normalisation (−14 LUFS web), music ducking under dialogue.
+- Export MP4 + **OpenTimelineIO / FCPXML / EDL** for Resolve / Premiere.
+- User: transitions per cut, trim handles, resolution/aspect, audio on/off.
+
+## Phase 6 — Audio, lip-sync & collaboration
+- Final dialogue (per-character voices), **lip-sync / close-up pass** for dialogue shots.
+- Music & SFX generation/library, mix.
+- **NLE round-trip:** re-import edited OTIO timeline from Resolve/Premiere.
+- Batch "run whole scene", presets/templates, sharing & review notes.
+
+---
+
+## Cross-cutting (built in Phase 0, used everywhere)
+- **Versioning & reproducibility:** prompt, seed, model version, references, cost per asset;
+  "recreate with one tweak"; version compare.
+- **Dependency tracking:** change a character's wardrobe → every downstream shot flagged stale.
+- **Cost controls:** per-project & per-scene budgets; estimates before every run; draft mode
+  (low-res/cheap model) vs. final mode.
+- **Review UX:** side-by-side blockout / keyframe / take with synced playback; frame notes.
+
+## Build order
+1. **Phase 0** foundation.
+2. **Thin vertical slice:** one hardcoded scene through every stage with one provider each
+   (Fountain → LLM shots → Blender → Nano Banana → one video model → FFmpeg).
+3. Widen each phase in order.
+
+**Risks to test early:** cross-shot character consistency; how faithfully video models follow
+blockout motion (only some accept depth/pose control); Midjourney API access; cost per
+finished minute.
+
+---
+
+## Decisions log
+| Question | Current default | Status |
+|---|---|---|
+| Script format | Fountain first, then FDX, then PDF | assumed — confirm |
+| Local vs hosted | **Local-first Mac app** (Blender runs locally) | assumed — confirm |
+| Providers / keys | Adapters for all; `mock` + `manual` work with no keys | pending keys |
+| Audio in v1 | Scratch TTS for timing (Phase 1.5); final audio Phase 6 | assumed — confirm |
+| Blender | Not yet installed; needed from Phase 2 (`brew install --cask blender`) | todo |
