@@ -1,37 +1,55 @@
 """FastAPI application factory."""
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from shortfilm import __version__
-from shortfilm.api import assets, projects
+from shortfilm.api import assets, jobs, projects
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine
+from shortfilm.jobs import builtin  # noqa: F401  (registers built-in job handlers)
+from shortfilm.jobs.events import EventBus
+from shortfilm.jobs.manager import JobManager
 from shortfilm.storage import ProjectStorage
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    engine = make_engine(settings.db_path)
+    storage = ProjectStorage(settings.projects_dir)
+    bus = EventBus()
+    manager = JobManager(engine, storage, bus, settings.max_concurrent_jobs)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        yield
+        bus.bind(asyncio.get_running_loop())
+        if settings.start_worker:
+            await manager.start()
+        try:
+            yield
+        finally:
+            await manager.stop()
 
     app = FastAPI(title="Shortfilm", version=__version__, lifespan=lifespan)
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
     app.state.settings = settings
-    app.state.engine = make_engine(settings.db_path)
-    app.state.storage = ProjectStorage(settings.projects_dir)
-    app.include_router(projects.router)
-    app.include_router(assets.router)
+    app.state.engine = engine
+    app.state.storage = storage
+    app.state.bus = bus
+    app.state.jobs = manager
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.include_router(projects.router)
+    app.include_router(assets.router)
+    app.include_router(jobs.router)
 
     @app.get("/api/health")
     def health() -> dict:

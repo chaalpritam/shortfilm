@@ -1,0 +1,141 @@
+"""Jobs: submit, list, cancel, retry, and a live event stream (SSE)."""
+
+import asyncio
+import json
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlmodel import select
+
+from shortfilm.api.deps import (
+    SessionDep,
+    get_or_404,
+    project_or_404,
+    scene_in_project,
+    shot_in_project,
+)
+from shortfilm.jobs.manager import JobManager
+from shortfilm.jobs.registry import all_handlers, get_handler
+from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus
+
+router = APIRouter(tags=["jobs"])
+
+
+class JobSubmit(BaseModel):
+    kind: str
+    params: dict[str, Any] = {}
+    scene_id: str | None = None
+    shot_id: str | None = None
+
+
+class JobKind(BaseModel):
+    kind: str
+    title: str
+    description: str
+
+
+def _manager(request: Request) -> JobManager:
+    return request.app.state.jobs
+
+
+def _job(session, project_id: str, job_id: str) -> Job:
+    job = get_or_404(session, Job, job_id)
+    if job.project_id != project_id:
+        raise HTTPException(404, f"Job {job_id} not found in project")
+    return job
+
+
+@router.get("/api/job-kinds")
+def list_job_kinds() -> list[JobKind]:
+    return [JobKind(kind=h.kind, title=h.title, description=h.description) for h in all_handlers()]
+
+
+@router.get("/api/projects/{project_id}/jobs")
+def list_jobs(
+    project_id: str, session: SessionDep, active_only: bool = False, limit: int = 100
+) -> list[Job]:
+    project_or_404(session, project_id)
+    stmt = select(Job).where(Job.project_id == project_id)
+    if active_only:
+        stmt = stmt.where(Job.status.in_(ACTIVE_JOB_STATUSES))
+    return list(session.exec(stmt.order_by(Job.created_at.desc()).limit(min(limit, 500))))
+
+
+@router.post("/api/projects/{project_id}/jobs", status_code=201)
+def submit_job(project_id: str, body: JobSubmit, session: SessionDep, request: Request) -> Job:
+    project = project_or_404(session, project_id)
+    handler = get_handler(body.kind)
+    if handler is None:
+        raise HTTPException(400, f"Unknown job kind {body.kind!r}")
+    scene_id = body.scene_id
+    if body.shot_id:
+        scene, _ = shot_in_project(session, project_id, body.shot_id)
+        if scene_id and scene_id != scene.id:
+            raise HTTPException(400, "shot_id does not belong to scene_id")
+        scene_id = scene.id
+    elif scene_id:
+        scene_in_project(session, project_id, scene_id)
+
+    estimate = handler.estimate(body.params, project)
+    job = Job(
+        project_id=project_id,
+        scene_id=scene_id,
+        shot_id=body.shot_id,
+        kind=body.kind,
+        params=body.params,
+        estimated_cost_usd=estimate,
+        message="Queued",
+    )
+    return _manager(request).enqueue(job)
+
+
+@router.get("/api/projects/{project_id}/jobs/{job_id}")
+def get_job(project_id: str, job_id: str, session: SessionDep) -> Job:
+    return _job(session, project_id, job_id)
+
+
+@router.post("/api/projects/{project_id}/jobs/{job_id}/cancel")
+def cancel_job(project_id: str, job_id: str, session: SessionDep, request: Request) -> Job:
+    job = _job(session, project_id, job_id)
+    if job.status not in ACTIVE_JOB_STATUSES:
+        raise HTTPException(409, f"Job is already {job.status}")
+    return _manager(request).cancel(job_id)
+
+
+@router.post("/api/projects/{project_id}/jobs/{job_id}/retry", status_code=201)
+def retry_job(project_id: str, job_id: str, session: SessionDep, request: Request) -> Job:
+    old = _job(session, project_id, job_id)
+    if old.status not in (JobStatus.failed, JobStatus.cancelled):
+        raise HTTPException(409, "Only failed or cancelled jobs can be retried")
+    return submit_job(
+        project_id,
+        JobSubmit(kind=old.kind, params=old.params, scene_id=old.scene_id, shot_id=old.shot_id),
+        session,
+        request,
+    )
+
+
+@router.get("/api/projects/{project_id}/events")
+async def project_events(project_id: str, request: Request):
+    """Server-Sent Events: one ``data:`` line per job/asset change in this project."""
+    bus = request.app.state.bus
+    queue = bus.subscribe(project_id)
+
+    async def stream():
+        try:
+            yield "retry: 3000\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=15)
+                    yield f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
+                except TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            bus.unsubscribe(queue)
+
+    headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    return StreamingResponse(stream(), media_type="text/event-stream", headers=headers)
