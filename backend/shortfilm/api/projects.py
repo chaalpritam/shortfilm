@@ -14,6 +14,7 @@ from shortfilm.api.deps import (
     shot_in_project,
 )
 from shortfilm.assets import recompute_stale
+from shortfilm.costs import CostSummary, summarize
 from shortfilm.models import (
     ACTIVE_JOB_STATUSES,
     Asset,
@@ -253,3 +254,11 @@ def delete_shot(project_id: str, shot_id: str, session: SessionDep) -> None:
         raise HTTPException(409, "Shot has assets; delete them first")
     session.delete(shot)
     session.commit()
+
+
+# ---------- costs ----------
+
+
+@router.get("/{project_id}/costs")
+def project_costs(project_id: str, session: SessionDep) -> CostSummary:
+    return summarize(session, project_or_404(session, project_id))

@@ -16,9 +16,10 @@ from shortfilm.api.deps import (
     scene_in_project,
     shot_in_project,
 )
+from shortfilm.costs import BudgetExceeded, check_budget
 from shortfilm.jobs.manager import JobManager
 from shortfilm.jobs.registry import all_handlers, get_handler
-from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus
+from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus, Project, Scene
 
 router = APIRouter(tags=["jobs"])
 
@@ -28,6 +29,13 @@ class JobSubmit(BaseModel):
     params: dict[str, Any] = {}
     scene_id: str | None = None
     shot_id: str | None = None
+    # Run even if it takes the project or scene over budget (the UI asks first).
+    allow_over_budget: bool = False
+
+
+class JobEstimate(BaseModel):
+    estimate_usd: float
+    over_budget: dict[str, Any] | None = None
 
 
 class JobKind(BaseModel):
@@ -63,25 +71,44 @@ def list_jobs(
     return list(session.exec(stmt.order_by(Job.created_at.desc()).limit(min(limit, 500))))
 
 
-@router.post("/api/projects/{project_id}/jobs", status_code=201)
-def submit_job(project_id: str, body: JobSubmit, session: SessionDep, request: Request) -> Job:
+def _prepare(session, project_id: str, body: JobSubmit) -> tuple[Project, Scene | None, float]:
+    """Validate a submission and work out its cost estimate."""
     project = project_or_404(session, project_id)
     handler = get_handler(body.kind)
     if handler is None:
         raise HTTPException(400, f"Unknown job kind {body.kind!r}")
-    scene_id = body.scene_id
+    scene = None
     if body.shot_id:
         scene, _ = shot_in_project(session, project_id, body.shot_id)
-        if scene_id and scene_id != scene.id:
+        if body.scene_id and body.scene_id != scene.id:
             raise HTTPException(400, "shot_id does not belong to scene_id")
-        scene_id = scene.id
-    elif scene_id:
-        scene_in_project(session, project_id, scene_id)
+    elif body.scene_id:
+        scene = scene_in_project(session, project_id, body.scene_id)
+    return project, scene, handler.estimate(body.params, project)
 
-    estimate = handler.estimate(body.params, project)
+
+@router.post("/api/projects/{project_id}/jobs/estimate")
+def estimate_job(project_id: str, body: JobSubmit, session: SessionDep) -> JobEstimate:
+    """Price a job before submitting it, and say whether it would break a budget."""
+    project, scene, estimate = _prepare(session, project_id, body)
+    try:
+        check_budget(session, project, scene, estimate)
+    except BudgetExceeded as exc:
+        return JobEstimate(estimate_usd=estimate, over_budget=exc.detail())
+    return JobEstimate(estimate_usd=estimate)
+
+
+@router.post("/api/projects/{project_id}/jobs", status_code=201)
+def submit_job(project_id: str, body: JobSubmit, session: SessionDep, request: Request) -> Job:
+    project, scene, estimate = _prepare(session, project_id, body)
+    if not body.allow_over_budget:
+        try:
+            check_budget(session, project, scene, estimate)
+        except BudgetExceeded as exc:
+            raise HTTPException(402, exc.detail()) from exc
     job = Job(
         project_id=project_id,
-        scene_id=scene_id,
+        scene_id=scene.id if scene else None,
         shot_id=body.shot_id,
         kind=body.kind,
         params=body.params,
@@ -105,13 +132,25 @@ def cancel_job(project_id: str, job_id: str, session: SessionDep, request: Reque
 
 
 @router.post("/api/projects/{project_id}/jobs/{job_id}/retry", status_code=201)
-def retry_job(project_id: str, job_id: str, session: SessionDep, request: Request) -> Job:
+def retry_job(
+    project_id: str,
+    job_id: str,
+    session: SessionDep,
+    request: Request,
+    allow_over_budget: bool = False,
+) -> Job:
     old = _job(session, project_id, job_id)
     if old.status not in (JobStatus.failed, JobStatus.cancelled):
         raise HTTPException(409, "Only failed or cancelled jobs can be retried")
     return submit_job(
         project_id,
-        JobSubmit(kind=old.kind, params=old.params, scene_id=old.scene_id, shot_id=old.shot_id),
+        JobSubmit(
+            kind=old.kind,
+            params=old.params,
+            scene_id=old.scene_id,
+            shot_id=old.shot_id,
+            allow_over_budget=allow_over_budget,
+        ),
         session,
         request,
     )
