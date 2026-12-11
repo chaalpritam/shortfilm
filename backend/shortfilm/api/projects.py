@@ -13,6 +13,7 @@ from shortfilm.api.deps import (
     scene_in_project,
     shot_in_project,
 )
+from shortfilm.api.settings import validate_stage_choices
 from shortfilm.assets import recompute_stale
 from shortfilm.costs import CostSummary, summarize
 from shortfilm.models import (
@@ -129,6 +130,8 @@ def get_project(project_id: str, session: SessionDep) -> Project:
 @router.patch("/{project_id}")
 def update_project(project_id: str, body: ProjectUpdate, session: SessionDep) -> Project:
     project = project_or_404(session, project_id)
+    if body.provider_overrides is not None:
+        body.provider_overrides = validate_stage_choices(body.provider_overrides)
     _apply(project, body)
     project.updated_at = utcnow()
     session.add(project)
@@ -236,6 +239,8 @@ def create_shot(project_id: str, scene_id: str, body: ShotCreate, session: Sessi
 def update_shot(project_id: str, shot_id: str, body: ShotUpdate, session: SessionDep) -> Shot:
     scene, shot = shot_in_project(session, project_id, shot_id)
     _ensure_unlocked(scene)
+    if body.provider_overrides is not None:
+        body.provider_overrides = validate_stage_choices(body.provider_overrides)
     _apply(shot, body)
     session.add(shot)
     session.flush()

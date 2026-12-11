@@ -19,7 +19,9 @@ from shortfilm.api.deps import (
 from shortfilm.costs import BudgetExceeded, check_budget
 from shortfilm.jobs.manager import JobManager
 from shortfilm.jobs.registry import all_handlers, get_handler
-from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus, Project, Scene
+from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus, Project, Scene, Stage
+from shortfilm.providers import registry as providers
+from shortfilm.secrets import SecretStore
 
 router = APIRouter(tags=["jobs"])
 
@@ -71,26 +73,55 @@ def list_jobs(
     return list(session.exec(stmt.order_by(Job.created_at.desc()).limit(min(limit, 500))))
 
 
-def _prepare(session, project_id: str, body: JobSubmit) -> tuple[Project, Scene | None, float]:
+def _prepare(
+    session, project_id: str, body: JobSubmit, request: Request
+) -> tuple[Project, Scene | None, float]:
     """Validate a submission and work out its cost estimate."""
     project = project_or_404(session, project_id)
     handler = get_handler(body.kind)
     if handler is None:
         raise HTTPException(400, f"Unknown job kind {body.kind!r}")
-    scene = None
+    scene = shot = None
     if body.shot_id:
-        scene, _ = shot_in_project(session, project_id, body.shot_id)
+        scene, shot = shot_in_project(session, project_id, body.shot_id)
         if body.scene_id and body.scene_id != scene.id:
             raise HTTPException(400, "shot_id does not belong to scene_id")
     elif body.scene_id:
         scene = scene_in_project(session, project_id, body.scene_id)
+
+    if handler.stage is not None:
+        stage = handler.stage(body.params) if callable(handler.stage) else handler.stage
+        body.params["provider"] = _check_provider(
+            request.app.state.secrets,
+            stage,
+            body.params.get("provider") or providers.resolve(session, stage, project, shot),
+        )
     return project, scene, handler.estimate(body.params, project)
 
 
+def _check_provider(secrets: SecretStore, stage: Stage, provider_id: str | None) -> str:
+    """Make sure the chosen provider can actually run this stage right now."""
+    info = providers.info(provider_id) if provider_id else None
+    if info is None:
+        raise HTTPException(400, f"No provider available for stage {stage!r}")
+    if info.upload_only:
+        raise HTTPException(400, f"{info.name} is upload-only; add the file to the shot instead")
+    if not info.implemented:
+        raise HTTPException(400, f"{info.name} is planned but its adapter is not built yet")
+    if stage not in info.stages:
+        raise HTTPException(400, f"{info.name} does not handle the {stage} stage")
+    missing = [n for n in info.secrets if not secrets.get(n)]
+    if missing:
+        raise HTTPException(400, f"{info.name} needs API key(s): {', '.join(missing)}")
+    return info.id
+
+
 @router.post("/api/projects/{project_id}/jobs/estimate")
-def estimate_job(project_id: str, body: JobSubmit, session: SessionDep) -> JobEstimate:
+def estimate_job(
+    project_id: str, body: JobSubmit, session: SessionDep, request: Request
+) -> JobEstimate:
     """Price a job before submitting it, and say whether it would break a budget."""
-    project, scene, estimate = _prepare(session, project_id, body)
+    project, scene, estimate = _prepare(session, project_id, body, request)
     try:
         check_budget(session, project, scene, estimate)
     except BudgetExceeded as exc:
@@ -100,7 +131,7 @@ def estimate_job(project_id: str, body: JobSubmit, session: SessionDep) -> JobEs
 
 @router.post("/api/projects/{project_id}/jobs", status_code=201)
 def submit_job(project_id: str, body: JobSubmit, session: SessionDep, request: Request) -> Job:
-    project, scene, estimate = _prepare(session, project_id, body)
+    project, scene, estimate = _prepare(session, project_id, body, request)
     if not body.allow_over_budget:
         try:
             check_budget(session, project, scene, estimate)

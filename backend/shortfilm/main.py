@@ -8,11 +8,14 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from shortfilm import __version__
 from shortfilm.api import assets, jobs, projects
+from shortfilm.api import settings as settings_api
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine
 from shortfilm.jobs import builtin  # noqa: F401  (registers built-in job handlers)
 from shortfilm.jobs.events import EventBus
 from shortfilm.jobs.manager import JobManager
+from shortfilm.providers import jobs as provider_jobs  # noqa: F401  (registers generation jobs)
+from shortfilm.secrets import SecretStore
 from shortfilm.storage import ProjectStorage
 
 
@@ -22,7 +25,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = make_engine(settings.db_path)
     storage = ProjectStorage(settings.projects_dir)
     bus = EventBus()
-    manager = JobManager(engine, storage, bus, settings.max_concurrent_jobs)
+    secrets = SecretStore(settings.secrets_path)
+    manager = JobManager(engine, storage, bus, settings.max_concurrent_jobs, secrets)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -40,6 +44,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = storage
     app.state.bus = bus
     app.state.jobs = manager
+    app.state.secrets = secrets
 
     app.add_middleware(
         CORSMiddleware,
@@ -50,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects.router)
     app.include_router(assets.router)
     app.include_router(jobs.router)
+    app.include_router(settings_api.router)
 
     @app.get("/api/health")
     def health() -> dict:

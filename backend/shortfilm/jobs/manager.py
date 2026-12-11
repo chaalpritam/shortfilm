@@ -20,16 +20,25 @@ from shortfilm.jobs.context import JobContext, job_event
 from shortfilm.jobs.events import EventBus
 from shortfilm.jobs.registry import get_handler
 from shortfilm.models import Job, JobStatus, utcnow
+from shortfilm.secrets import SecretStore
 from shortfilm.storage import ProjectStorage
 
 log = logging.getLogger(__name__)
 
 
 class JobManager:
-    def __init__(self, engine: Engine, storage: ProjectStorage, bus: EventBus, max_concurrent: int):
+    def __init__(
+        self,
+        engine: Engine,
+        storage: ProjectStorage,
+        bus: EventBus,
+        max_concurrent: int,
+        secrets: SecretStore | None = None,
+    ):
         self.engine = engine
         self.storage = storage
         self.bus = bus
+        self.secrets = secrets
         self.max_concurrent = max_concurrent
         self._running: dict[str, asyncio.Task] = {}
         self._loop_task: asyncio.Task | None = None
@@ -130,7 +139,7 @@ class JobManager:
                 self._running[job.id] = asyncio.create_task(self._execute(job), name=job.id)
 
     async def _execute(self, job: Job) -> None:
-        ctx = JobContext(job, self.engine, self.storage, self.bus)
+        ctx = JobContext(job, self.engine, self.storage, self.bus, self.secrets)
         status, result, error = JobStatus.failed, {}, None
         try:
             handler = get_handler(job.kind)

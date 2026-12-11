@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from shortfilm.jobs.context import JobContext
-    from shortfilm.models import Project
+    from shortfilm.models import Project, Stage
 
 RunFn = Callable[["JobContext", dict[str, Any]], Awaitable[dict[str, Any] | None]]
 EstimateFn = Callable[[dict[str, Any], "Project"], float]
@@ -26,13 +26,20 @@ class JobHandler:
     run: RunFn
     estimate: EstimateFn
     description: str = ""
+    # Pipeline stage whose provider this job uses (resolved at submit time).
+    stage: "Stage | None" = None
 
 
 _HANDLERS: dict[str, JobHandler] = {}
 
 
 def job_handler(
-    kind: str, *, title: str, description: str = "", estimate: EstimateFn | None = None
+    kind: str,
+    *,
+    title: str,
+    description: str = "",
+    estimate: EstimateFn | None = None,
+    stage: "Stage | None" = None,
 ):
     def decorator(fn: RunFn) -> RunFn:
         _HANDLERS[kind] = JobHandler(
@@ -41,6 +48,7 @@ def job_handler(
             run=fn,
             estimate=estimate or (lambda _params, _project: 0.0),
             description=description,
+            stage=stage,
         )
         return fn
 

@@ -175,3 +175,10 @@ class CostEntry(SQLModel, table=True):
     amount_usd: float
     description: str = ""
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class AppSetting(SQLModel, table=True):
+    """App-wide settings (not secrets), e.g. default provider per stage."""
+
+    key: str = Field(primary_key=True)
+    value: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))

@@ -10,11 +10,19 @@ from sqlmodel import Session
 from shortfilm.assets import create_asset
 from shortfilm.jobs.events import EventBus
 from shortfilm.models import Asset, AssetKind, CostEntry, Job, Project
+from shortfilm.secrets import SecretStore
 from shortfilm.storage import ProjectStorage
 
 
 class JobContext:
-    def __init__(self, job: Job, engine: Engine, storage: ProjectStorage, bus: EventBus):
+    def __init__(
+        self,
+        job: Job,
+        engine: Engine,
+        storage: ProjectStorage,
+        bus: EventBus,
+        secrets: SecretStore | None = None,
+    ):
         self.job_id = job.id
         self.project_id = job.project_id
         self.scene_id = job.scene_id
@@ -22,6 +30,7 @@ class JobContext:
         self.engine = engine
         self.storage = storage
         self.bus = bus
+        self.secrets = secrets
         self._tmp = tempfile.TemporaryDirectory(prefix=f"shortfilm-{job.id}-")
         self.workdir = Path(self._tmp.name)
 
