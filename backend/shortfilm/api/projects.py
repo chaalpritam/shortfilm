@@ -13,6 +13,7 @@ from shortfilm.api.deps import (
     scene_in_project,
     shot_in_project,
 )
+from shortfilm.assets import recompute_stale
 from shortfilm.models import (
     Asset,
     AssetInput,
@@ -232,6 +233,9 @@ def update_shot(project_id: str, shot_id: str, body: ShotUpdate, session: Sessio
     _ensure_unlocked(scene)
     _apply(shot, body)
     session.add(shot)
+    session.flush()
+    # A changed spec makes assets generated from the old spec stale.
+    recompute_stale(session, project_id)
     session.commit()
     session.refresh(shot)
     return shot

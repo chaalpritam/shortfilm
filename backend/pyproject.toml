@@ -34,3 +34,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+# FastAPI's File()/Form()/Depends() defaults are idiomatic.
+extend-ignore = ["B008"]
