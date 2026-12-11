@@ -1,0 +1,208 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { ApiError, api, Asset, CostSummary, Job, money, Project, Scene, Shot } from "../api";
+import AssetsPanel from "../components/AssetsPanel";
+import JobsPanel from "../components/JobsPanel";
+import PipelineStrip from "../components/PipelineStrip";
+import ScenesPanel from "../components/ScenesPanel";
+
+type JobRequest = Parameters<typeof api.submitJob>[1];
+
+export default function ProjectPage({ projectId }: { projectId: string }) {
+  const [project, setProject] = useState<Project | null>(null);
+  const [scenes, setScenes] = useState<Scene[]>([]);
+  const [shots, setShots] = useState<Record<string, Shot[]>>({});
+  const [assets, setAssets] = useState<Asset[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [costs, setCosts] = useState<CostSummary | null>(null);
+  const [selectedShot, setSelectedShot] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [overBudget, setOverBudget] = useState<{ req: JobRequest; message: string } | null>(null);
+
+  const loadScenes = useCallback(async () => {
+    const list = await api.scenes(projectId);
+    setScenes(list);
+    const entries = await Promise.all(list.map(async (s) => [s.id, await api.shots(projectId, s.id)] as const));
+    setShots(Object.fromEntries(entries));
+  }, [projectId]);
+  const loadAssets = useCallback(() => api.assets(projectId).then(setAssets), [projectId]);
+  const loadCosts = useCallback(() => api.costs(projectId).then(setCosts), [projectId]);
+
+  useEffect(() => {
+    api.project(projectId).then(setProject).catch((e) => setError(e.message));
+    loadScenes();
+    loadAssets();
+    loadCosts();
+    api.jobs(projectId).then(setJobs);
+  }, [projectId, loadScenes, loadAssets, loadCosts]);
+
+  // Live updates from the backend.
+  useEffect(() => {
+    const source = new EventSource(api.eventsUrl(projectId));
+    source.addEventListener("job", (e) => {
+      const job: Job = JSON.parse((e as MessageEvent).data).job;
+      setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+      if (job.status !== "queued" && job.status !== "running") loadCosts();
+    });
+    source.addEventListener("asset", () => {
+      loadAssets();
+      loadCosts();
+    });
+    return () => source.close();
+  }, [projectId, loadAssets, loadCosts]);
+
+  async function submit(req: JobRequest) {
+    setError(null);
+    setOverBudget(null);
+    try {
+      await api.submitJob(projectId, req);
+      loadCosts();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 402) setOverBudget({ req, message: e.message });
+      else setError((e as Error).message);
+    }
+  }
+
+  async function update(patch: Partial<Project>) {
+    try {
+      setProject(await api.updateProject(projectId, patch));
+      loadCosts();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  if (!project) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>;
+
+  const budgetPct = costs?.budget_usd ? Math.min(100, ((costs.spent_usd + costs.reserved_usd) / costs.budget_usd) * 100) : 0;
+
+  return (
+    <div className="page wide">
+      <div className="page-head">
+        <div>
+          <h1>{project.name}</h1>
+          <p className="muted">
+            {project.aspect_ratio} · {project.fps} fps
+          </p>
+        </div>
+        <div className="head-controls">
+          <div className="segmented" role="group" aria-label="Quality mode">
+            {(["draft", "final"] as const).map((m) => (
+              <button key={m} className={project.quality_mode === m ? "on" : ""} onClick={() => update({ quality_mode: m })}>
+                {m === "draft" ? "Draft" : "Final"}
+              </button>
+            ))}
+          </div>
+          <div className="budget" title="Spent + reserved for running jobs">
+            <div className="budget-text">
+              <span>{money(costs?.spent_usd)} spent</span>
+              {costs?.reserved_usd ? <span className="muted"> + {money(costs.reserved_usd)} reserved</span> : null}
+              <span className="muted"> / {costs?.budget_usd != null ? money(costs.budget_usd) : "no limit"}</span>
+            </div>
+            {costs?.budget_usd != null && (
+              <div className="meter">
+                <div style={{ width: `${budgetPct}%` }} className={budgetPct > 90 ? "hot" : ""} />
+              </div>
+            )}
+            <BudgetEditor value={project.budget_usd} onSave={(v) => update({ budget_usd: v })} />
+          </div>
+        </div>
+      </div>
+
+      <PipelineStrip assets={assets} />
+
+      {error && <p className="error">{error}</p>}
+      {overBudget && (
+        <div className="warning">
+          <span>{overBudget.message}</span>
+          <button onClick={() => submit({ ...overBudget.req, allow_over_budget: true })}>Run anyway</button>
+          <button onClick={() => setOverBudget(null)}>Cancel</button>
+        </div>
+      )}
+
+      <div className="columns">
+        <div className="col-main">
+          <ScenesPanel
+            projectId={projectId}
+            scenes={scenes}
+            shots={shots}
+            selectedShot={selectedShot}
+            onSelectShot={setSelectedShot}
+            onChanged={loadScenes}
+            onError={setError}
+          />
+          <AssetsPanel
+            projectId={projectId}
+            assets={assets}
+            selectedShot={selectedShot}
+            onChanged={loadAssets}
+            onError={setError}
+          />
+        </div>
+        <aside className="col-side">
+          <section className="card">
+            <h2>Test the pipeline</h2>
+            <p className="muted small">
+              Uses the offline mock providers: free, no API keys.
+              {selectedShot ? " Output goes to the selected shot." : " Select a shot to attach output to it."}
+            </p>
+            <div className="stack">
+              <button onClick={() => submit({ kind: "demo.countdown", params: { steps: 8, delay_s: 0.4, simulated_cost_usd: 0.05 } })}>
+                Run demo job ($0.05 simulated)
+              </button>
+              <button
+                onClick={() =>
+                  submit({
+                    kind: "image.generate",
+                    shot_id: selectedShot ?? undefined,
+                    params: { prompt: "test keyframe", count: 3, slot: "first", kind: selectedShot ? "keyframe" : "look_frame" },
+                  })
+                }
+              >
+                Generate 3 test {selectedShot ? "keyframes" : "look frames"}
+              </button>
+              <button
+                disabled={!selectedShot}
+                onClick={() => {
+                  const first = assets.find((a) => a.shot_id === selectedShot && a.kind === "keyframe" && a.is_active);
+                  submit({
+                    kind: "video.generate",
+                    shot_id: selectedShot!,
+                    params: { prompt: "test take", first_frame_asset_id: first?.id, mode: first ? "image_to_video" : "text_to_video" },
+                  });
+                }}
+              >
+                Generate test video take
+              </button>
+            </div>
+          </section>
+          <JobsPanel projectId={projectId} jobs={jobs} onError={setError} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function BudgetEditor({ value, onSave }: { value: number | null; onSave: (v: number | null) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value?.toString() ?? "");
+  if (!editing)
+    return (
+      <button className="link-button" onClick={() => setEditing(true)}>
+        Edit budget
+      </button>
+    );
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSave(draft === "" ? null : Number(draft));
+        setEditing(false);
+      }}
+    >
+      <input type="number" min="0" step="1" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="No limit" autoFocus />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
