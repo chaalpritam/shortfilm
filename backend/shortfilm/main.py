@@ -7,8 +7,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from shortfilm import __version__
-from shortfilm.api import assets, jobs, projects, script
+from shortfilm.api import assets, blockout, jobs, projects, script
 from shortfilm.api import settings as settings_api
+from shortfilm.blockout import job as blockout_job  # noqa: F401  (registers blockout.*)
 from shortfilm.breakdown import job as breakdown_job  # noqa: F401  (registers script.breakdown)
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine
@@ -46,6 +47,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.bus = bus
     app.state.jobs = manager
     app.state.secrets = secrets
+    # Swappable so tests can check "Open in Blender" without starting the app.
+    app.state.launch_blender = blockout.launch_blender
 
     app.add_middleware(
         CORSMiddleware,
@@ -58,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(settings_api.router)
     app.include_router(script.router)
+    app.include_router(blockout.router)
 
     @app.get("/api/health")
     def health() -> dict:
