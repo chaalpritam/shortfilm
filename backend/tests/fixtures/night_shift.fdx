@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no" ?>
+<FinalDraft DocumentType="Script" Template="No" Version="5">
+  <Content>
+    <Paragraph Type="Scene Heading"><Text>INT. ALL-NIGHT DINER - NIGHT</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Rain streaks the windows. MAYA wipes the counter.</Text></Paragraph>
+    <Paragraph Type="Character"><Text>MAYA</Text></Paragraph>
+    <Paragraph Type="Parenthetical"><Text>(without looking up)</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>You've been nursing that </Text><Text>for an hour.</Text></Paragraph>
+    <Paragraph Type="Character"><Text>OWEN (O.S.)</Text></Paragraph>
+    <Paragraph Type="Dialogue"><Text>It's a good cup.</Text></Paragraph>
+    <Paragraph Type="Transition"><Text>CUT TO:</Text></Paragraph>
+    <Paragraph Type="Scene Heading"><Text>EXT. DINER PARKING LOT - CONTINUOUS</Text></Paragraph>
+    <Paragraph Type="Action"><Text>Maya steps out into the rain.</Text></Paragraph>
+  </Content>
+  <TitlePage><Content>
+    <Paragraph><Text>Night Shift</Text></Paragraph>
+    <Paragraph><Text>written by</Text></Paragraph>
+    <Paragraph><Text>Test Writer</Text></Paragraph>
+  </Content></TitlePage>
+</FinalDraft>

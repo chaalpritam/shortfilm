@@ -9,6 +9,9 @@ dependencies = [
     "sqlmodel>=0.0.22",
     "pydantic-settings>=2.6",
     "python-multipart>=0.0.12",
+    "anthropic>=2.21.0",
+    "pypdf>=7.4.0",
+    "defusedxml>=0.7.1",
 ]
 
 [dependency-groups]
