@@ -67,6 +67,9 @@ its cost against budget, and stale propagation when an input changes.
 - **Bible:** characters, locations, look/style references (filled out in Phase 3).
 - User: edit/split/merge/reorder shots, change camera/lens, lock scenes.
 
+**Status: done** (branch `phase-1`). Split is "duplicate, then edit both"; a one-click
+merge is not built yet. The Claude breakdown is tested against a stubbed client only.
+
 ## Phase 1.5 — Storyboards, scratch audio & timed animatic
 - **Scratch dialogue via TTS** right after breakdown → **shot durations from real line lengths**.
 - Cheap sketch **storyboard frames** per shot → approve framing/coverage before 3D or expensive gen.
@@ -162,4 +165,5 @@ finished minute.
 | Local vs hosted | **Local-first Mac app** (Blender runs locally) | assumed — confirm |
 | Providers / keys | Adapters for all; `mock` + `manual` work with no keys | pending keys |
 | Audio in v1 | Scratch TTS for timing (Phase 1.5); final audio Phase 6 | assumed — confirm |
+| Breakdown LLM | Claude Opus 5.5 with server-side refusal fallbacks; offline rules provider is the free default | done (Phase 1) |
 | Blender | Not yet installed; needed from Phase 2 (`brew install --cask blender`) | todo |

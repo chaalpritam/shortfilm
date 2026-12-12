@@ -4,7 +4,7 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phase 0 (foundation) is done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation) and 1 (script & breakdown) are done.**
 
 ## Requirements
 
@@ -46,8 +46,29 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
 - **Providers**: image and video adapter interfaces; offline FFmpeg **mock** providers so the
   pipeline runs with no keys; a **manual upload** provider (e.g. for Midjourney). The planned
   providers (Nano Banana, Seedance, Kling, Veo, Runway, Luma, Wan VACE, FLUX, ElevenLabs,
-  Claude) are listed in Settings; their adapters come in later phases.
+  ...) are listed in Settings; their adapters come in later phases.
 - **Provider choice per stage**: global default → project override → shot override.
+
+## What Phase 1 adds
+
+- **Script ingest**: upload Fountain, Final Draft (.fdx) or a text PDF. The app shows a summary
+  (scenes, characters), then imports scenes on request. Re-import replaces scenes only if none
+  are locked or have generated assets.
+- **Breakdown into shots**, with a choice of provider and a cost estimate before it runs:
+  - *Rule-based (offline)*: free; an establishing wide, a shot per action beat, and singles or
+    over-the-shoulders for dialogue, with consistent eyelines.
+  - *Claude* (`claude-opus-5-5`, needs an Anthropic key in Settings): a full shot list as
+    structured output. Server-side refusal fallbacks are on, so a declined request is retried on
+    another model automatically.
+- **Continuity tracker**: wardrobe, props in hand, physical state, time of day and weather per
+  shot, carried from scene to scene and editable.
+- **Film-grammar checks**: crossing the line, mismatched eyelines, flipped screen direction,
+  jump cuts, missing coverage, dialogue that can't fit the shot, wardrobe changes inside a scene
+  or across a CONTINUOUS cut. Click an issue to open its shot.
+- **Shot list editing**: framing, lens, camera move and side of the line, eyelines, continuity;
+  add, duplicate, reorder, delete; lock a scene to freeze it.
+- **Bible**: characters, locations and props, seeded from the script and filled in by the
+  breakdown. Edits you make are kept on re-import.
 
 ## Layout
 
