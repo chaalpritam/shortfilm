@@ -183,7 +183,8 @@ def save_breakdown(
 async def run_breakdown(ctx: JobContext, params: dict) -> dict:
     provider = _provider(params)
     store = ctx.secrets
-    secrets = store.resolved(set(provider.info.secrets)) if store else {}
+    names = {*provider.info.secrets, *provider.info.optional_secrets}
+    secrets = store.resolved(names) if store else {}
     replace = bool(params.get("replace_shots", False))
     style = params.get("style_notes", "")
 

@@ -37,9 +37,11 @@ register_adapter(MockVideoProvider())
 
 
 def _register_builtin_breakdown() -> None:
+    from shortfilm.breakdown.claude import ClaudeBreakdownProvider
     from shortfilm.breakdown.rules import RulesBreakdownProvider
 
     register_adapter(RulesBreakdownProvider())
+    register_adapter(ClaudeBreakdownProvider())
 
 
 MANUAL = ProviderInfo(
@@ -52,14 +54,6 @@ MANUAL = ProviderInfo(
     notes="Make the file anywhere (e.g. Midjourney's own app) and upload it to the shot.",
 )
 
-_planned(
-    id="claude",
-    name="Claude (Anthropic)",
-    type=ProviderType.llm,
-    stages=[Stage.breakdown, Stage.qa],
-    secrets=["ANTHROPIC_API_KEY"],
-    notes="Script breakdown, continuity extraction, film-grammar checks; vision QA critic.",
-)
 _planned(
     id="nano-banana",
     name="Nano Banana (Google Gemini image)",
@@ -163,7 +157,7 @@ def adapter(provider_id: str) -> Provider | None:
 
 
 def known_secret_names() -> set[str]:
-    return {name for i in catalog() for name in i.secrets}
+    return {name for i in catalog() for name in (*i.secrets, *i.optional_secrets)}
 
 
 def runnable_for(stage: Stage) -> list[ProviderInfo]:

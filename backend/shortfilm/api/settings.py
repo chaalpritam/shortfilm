@@ -65,7 +65,7 @@ def get_settings(session: SessionDep, request: Request) -> SettingsView:
             name=name,
             configured=store.source(name) is not None,
             source=store.source(name),
-            used_by=[p.name for p in catalog if name in p.secrets],
+            used_by=[p.name for p in catalog if name in (*p.secrets, *p.optional_secrets)],
         )
         for name in sorted(registry.known_secret_names())
     ]

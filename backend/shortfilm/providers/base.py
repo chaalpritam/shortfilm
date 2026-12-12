@@ -46,6 +46,8 @@ class ProviderInfo(BaseModel):
     stages: list[Stage]
     modes: list[str] = []
     secrets: list[str] = []  # names of API keys this provider needs
+    # Keys it uses when present but can work without (e.g. falls back to the environment).
+    optional_secrets: list[str] = []
     implemented: bool = True  # False = listed in the catalog, adapter not written yet
     upload_only: bool = False  # the user supplies files by hand (no API call)
     max_duration_s: float | None = None
