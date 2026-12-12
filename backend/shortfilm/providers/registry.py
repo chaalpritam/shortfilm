@@ -35,6 +35,13 @@ def _planned(**kw) -> None:
 register_adapter(MockImageProvider())
 register_adapter(MockVideoProvider())
 
+
+def _register_builtin_breakdown() -> None:
+    from shortfilm.breakdown.rules import RulesBreakdownProvider
+
+    register_adapter(RulesBreakdownProvider())
+
+
 MANUAL = ProviderInfo(
     id="manual",
     name="Manual upload",
@@ -192,3 +199,6 @@ def resolve(session: Session, stage: Stage, project: Project, shot: Shot | None)
             return choice
     runnable = runnable_for(stage)
     return runnable[0].id if runnable else None
+
+
+_register_builtin_breakdown()

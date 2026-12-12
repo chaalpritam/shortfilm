@@ -12,11 +12,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from sqlmodel import Session
+
     from shortfilm.jobs.context import JobContext
     from shortfilm.models import Project, Stage
 
 RunFn = Callable[["JobContext", dict[str, Any]], Awaitable[dict[str, Any] | None]]
-EstimateFn = Callable[[dict[str, Any], "Project"], float]
+EstimateFn = Callable[[dict[str, Any], "Project", "Session"], float]
 
 
 @dataclass(frozen=True)
@@ -46,7 +48,7 @@ def job_handler(
             kind=kind,
             title=title,
             run=fn,
-            estimate=estimate or (lambda _params, _project: 0.0),
+            estimate=estimate or (lambda _params, _project, _session: 0.0),
             description=description,
             stage=stage,
         )

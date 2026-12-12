@@ -43,7 +43,7 @@ def add_missing_columns(engine: Engine) -> list[str]:
     added = []
     inspector = inspect(engine)
     with engine.begin() as conn:
-        for table in SQLModel.metadata.sorted_tables:
+        for table in SQLModel.metadata.tables.values():
             existing = {c["name"] for c in inspector.get_columns(table.name)}
             for column in table.columns:
                 if column.name in existing:

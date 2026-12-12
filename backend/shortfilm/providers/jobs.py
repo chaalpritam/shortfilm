@@ -156,7 +156,7 @@ def _save_outputs(ctx, files, *, kind, slot, inputs, prompt, params, provider_id
     "image.generate",
     title="Generate images",
     description="Storyboards, look frames, reference sheets or keyframes via the chosen provider.",
-    estimate=lambda params, project: _estimate(params, project, "image"),
+    estimate=lambda params, project, _session: _estimate(params, project, "image"),
     stage=image_stage,
 )
 async def generate_images(ctx: JobContext, params: dict) -> dict:
@@ -197,7 +197,7 @@ async def generate_images(ctx: JobContext, params: dict) -> dict:
     "video.generate",
     title="Generate video take",
     description="One video take for a shot from keyframes and/or the blockout.",
-    estimate=lambda params, project: _estimate(params, project, "video"),
+    estimate=lambda params, project, _session: _estimate(params, project, "video"),
     stage=Stage.video,
 )
 async def generate_video(ctx: JobContext, params: dict) -> dict:

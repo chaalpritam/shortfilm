@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from shortfilm import __version__
 from shortfilm.api import assets, jobs, projects, script
 from shortfilm.api import settings as settings_api
+from shortfilm.breakdown import job as breakdown_job  # noqa: F401  (registers script.breakdown)
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine
 from shortfilm.jobs import builtin  # noqa: F401  (registers built-in job handlers)

@@ -98,7 +98,8 @@ class Scene(SQLModel, table=True):
     characters: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     # Parsed script elements (action / dialogue / transition) for this scene.
     elements: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
-    script_asset_id: str | None = Field(default=None, foreign_key="asset.id")
+    # Not a DB foreign key (it would make a scene↔asset cycle); delete_asset guards it.
+    script_asset_id: str | None = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=utcnow)
 
 

@@ -8,7 +8,7 @@ from shortfilm.jobs.registry import job_handler
 from shortfilm.models import AssetKind
 
 
-def _demo_estimate(params: dict, _project) -> float:
+def _demo_estimate(params: dict, _project=None, _session=None) -> float:
     return float(params.get("simulated_cost_usd", 0.0))
 
 

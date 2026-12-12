@@ -96,7 +96,7 @@ def _prepare(
             stage,
             body.params.get("provider") or providers.resolve(session, stage, project, shot),
         )
-    return project, scene, handler.estimate(body.params, project)
+    return project, scene, handler.estimate(body.params, project, session)
 
 
 def _check_provider(secrets: SecretStore, stage: Stage, provider_id: str | None) -> str:
