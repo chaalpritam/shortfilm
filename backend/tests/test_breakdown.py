@@ -145,3 +145,19 @@ def test_new_script_version_makes_shot_lists_stale(wc):
     )
     lists = wc.get(f"/api/projects/{pid}/assets", params={"kind": "shot_list"}).json()
     assert all(a["stale"] for a in lists)
+
+
+def test_rules_voice_over_plays_over_a_reaction():
+    req = BreakdownRequest(
+        heading="INT. DINER - NIGHT", scene_index=0, scene_count=1, scene_text="",
+        characters=["MAYA", "OWEN", "MCCLANE"],
+        elements=[
+            {"type": "dialogue", "character": "MAYA", "text": "Hi."},
+            {"type": "dialogue", "character": "OWEN", "text": "Hello."},
+            {"type": "dialogue", "character": "MCCLANE", "extension": "V.O.", "text": "Don't open it."},
+        ],
+    )  # fmt: skip
+    vo = RulesBreakdownProvider().build(req).shots[-1]
+    assert vo.subjects == ["OWEN"]
+    assert vo.dialogue[0].character == "MCCLANE"
+    assert "(V.O.) is heard" in vo.description

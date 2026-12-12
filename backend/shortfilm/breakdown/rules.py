@@ -94,6 +94,27 @@ class RulesBreakdownProvider(BreakdownProvider):
             elif kind == "dialogue":
                 name = el["character"]
                 line = " ".join(el.get("text", "").split())
+                ext = (el.get("extension") or "").upper().replace(" ", "")
+                if any(x in ext for x in ("V.O", "O.S", "O.C", "VO", "OS")):
+                    # Off-screen voice: play the line over whoever is on screen reacting.
+                    on_screen = [c for c in present if c != name and c in order] or [
+                        c for c in present if c != name
+                    ]
+                    listener = on_screen[-1] if on_screen else None
+                    voice = f"{name.title()} ({el.get('extension')})"
+                    shot(
+                        "medium_close" if listener else "insert",
+                        f"{listener.title()} reacts as {voice} is heard."
+                        if listener
+                        else f"{voice} is heard.",
+                        subjects=[listener] if listener else [],
+                        dialogue=[DialogueLine(character=name, line=line)],
+                        eyelines=[Eyeline(character=listener, looks=looks.get(listener, "left"))]
+                        if listener
+                        else [],
+                        duration_s=_clamp(_words(line) / 2.5 + 1.5, 1.5, 15),
+                    )
+                    continue
                 listener = next((o for o in order if o != name), None)
                 first_time = name != last_speaker and len(shots) <= 2
                 size = "over_the_shoulder" if first_time and listener else "close"

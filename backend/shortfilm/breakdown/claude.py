@@ -41,6 +41,8 @@ Shot design
 - Choose coverage that serves the drama: establish geography early, then tighten as tension
   rises. Use inserts for important props. Avoid redundant angles.
 - Coverage must be cuttable: for dialogue, give matching singles or over-the-shoulders.
+- Off-screen lines (V.O., O.S.) play over a shot of someone on screen; never put an
+  off-screen speaker in frame or in `subjects`.
 - `size`, `angle`, `lens_mm` (full-frame), `camera_move`: pick deliberately; match lens to size.
 - `duration_s`: realistic screen time. Dialogue ≈ 2.5 words per second plus reaction time.
 - `description`: what the audience sees, concrete and visual, one or two sentences.

@@ -22,6 +22,9 @@ def test_parse_heading_variants():
     assert parse_heading("INT./EXT. CAR - MOVING - DAY")["location"] == "CAR - MOVING"
     assert parse_heading("I/E. VAN - DAY")["int_ext"] == "INT/EXT"
     assert parse_heading("EXT. ROOFTOP")["time_of_day"] == ""
+    # A forced heading with no INT/EXT keeps its whole text as the location.
+    forced = parse_heading("FLASHBACK - MAYA'S KITCHEN")
+    assert (forced["location"], forced["time_of_day"]) == ("FLASHBACK - MAYA'S KITCHEN", "")
 
 
 def test_split_character():

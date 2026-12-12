@@ -114,7 +114,7 @@ def parse_heading(raw: str) -> dict:
     parts = re.split(r"\s+[-–—]\s+", rest)
     if len(parts) > 1 and parts[-1].upper().strip(". ") in TIMES:
         location, time_of_day = " - ".join(parts[:-1]), parts[-1].strip(". ")
-    elif len(parts) > 1:
+    elif len(parts) > 1 and int_ext:
         location, time_of_day = " - ".join(parts[:-1]), parts[-1].strip()
     return {
         "heading": text.upper() if text.isupper() else text,
