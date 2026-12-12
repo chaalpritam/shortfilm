@@ -1,9 +1,10 @@
 import { FormEvent, useRef, useState } from "react";
 
-import { api, Asset, money } from "../api";
+import { api, Asset, money, Scene } from "../api";
 
 interface Props {
   projectId: string;
+  scenes: Scene[];
   assets: Asset[];
   selectedShot: string | null;
   onChanged: () => void;
@@ -13,11 +14,11 @@ interface Props {
 const UPLOAD_KINDS = ["keyframe", "look_frame", "reference_character", "reference_location", "storyboard", "video_take"];
 
 // Versions grouped by (shot, kind, slot): the active one is highlighted, the user can switch.
-export default function AssetsPanel({ projectId, assets, selectedShot, onChanged, onError }: Props) {
+export default function AssetsPanel({ projectId, scenes, assets, selectedShot, onChanged, onError }: Props) {
   const visible = selectedShot ? assets.filter((a) => a.shot_id === selectedShot) : assets;
   const groups = new Map<string, Asset[]>();
   for (const a of visible) {
-    const key = `${a.shot_id ?? "project"}|${a.kind}|${a.slot}`;
+    const key = `${a.scene_id ?? "-"}/${a.shot_id ?? "-"}|${a.kind}|${a.slot}`;
     groups.set(key, [...(groups.get(key) ?? []), a]);
   }
 
@@ -37,10 +38,11 @@ export default function AssetsPanel({ projectId, assets, selectedShot, onChanged
       {groups.size === 0 && <p className="muted small">Nothing generated yet.</p>}
       {[...groups.entries()].map(([key, versions]) => {
         const [, kind, slot] = key.split("|");
+        const owner = scenes.find((sc) => sc.id === versions[0].scene_id);
         return (
           <div key={key} className="asset-group">
             <h3>
-              {kind.replace(/_/g, " ")} <span className="muted">· {slot}</span>
+              {kind.replace(/_/g, " ")} <span className="muted">· {owner ? `scene ${owner.index + 1}` : slot === "main" ? "project" : slot}{owner && slot !== "main" ? ` · ${slot}` : ""}</span>
             </h3>
             <div className="versions">
               {versions

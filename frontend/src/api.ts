@@ -19,21 +19,98 @@ export interface Project {
   created_at: string;
 }
 
+export interface ScriptElement {
+  type: "action" | "dialogue" | "transition";
+  text: string;
+  character?: string;
+  parenthetical?: string;
+  extension?: string;
+}
+
 export interface Scene {
   id: string;
   project_id: string;
   index: number;
   heading: string;
+  int_ext: string;
+  location: string;
+  time_of_day: string;
   synopsis: string;
   locked: boolean;
   budget_usd: number | null;
+  scene_number: string | null;
+  script_asset_id: string | null;
+  characters: string[];
+  elements: ScriptElement[];
+}
+
+export type ScreenDirection = "left" | "right" | "toward_camera" | "away_from_camera" | "none";
+
+export interface Continuity {
+  time_of_day: string;
+  weather: string;
+  wardrobe: { character: string; wardrobe: string }[];
+  props_in_hand: { character: string; prop: string }[];
+  physical_state: { character: string; state: string }[];
+  notes: string;
+}
+
+export interface ShotSpec {
+  description: string;
+  size: string;
+  angle: string;
+  lens_mm: number;
+  camera_move: string;
+  camera_side: "A" | "B" | "neutral";
+  subjects: string[];
+  dialogue: { character: string; line: string }[];
+  blocking: { character: string; action: string; position: string }[];
+  eyelines: { character: string; looks: ScreenDirection }[];
+  movement_direction: ScreenDirection;
+  duration_s: number;
+  mood: string;
+  lighting: string;
+  continuity: Continuity;
+}
+
+export const SHOT_SIZES = ["extreme_wide", "wide", "full", "medium_wide", "medium", "medium_close", "close", "extreme_close", "insert", "over_the_shoulder", "two_shot"];
+export const ANGLES = ["eye_level", "high", "low", "overhead", "dutch", "pov"];
+export const MOVES = ["static", "pan", "tilt", "push_in", "pull_out", "dolly", "truck", "crane", "handheld", "steadicam", "zoom"];
+export const DIRECTIONS: ScreenDirection[] = ["none", "left", "right", "toward_camera", "away_from_camera"];
+
+export interface ScriptView {
+  asset: Asset;
+  summary: {
+    title: string;
+    authors: string[];
+    format: string;
+    scene_count: number;
+    characters: string[];
+    scenes: { index: number; heading: string; characters: string[]; synopsis: string; dialogue_lines: number }[];
+  };
+}
+
+export interface BibleEntry {
+  id: string;
+  kind: "character" | "location" | "prop";
+  name: string;
+  description: string;
+  attributes: Record<string, unknown>;
+}
+
+export interface Issue {
+  severity: "error" | "warning" | "info";
+  rule: string;
+  message: string;
+  scene_id: string;
+  shot_id: string | null;
 }
 
 export interface Shot {
   id: string;
   scene_id: string;
   index: number;
-  spec: Record<string, unknown>;
+  spec: Partial<ShotSpec>;
   duration_s: number;
   provider_overrides: Record<string, string>;
 }
@@ -156,6 +233,21 @@ export const api = {
   shots: (pid: string, sid: string) => get<Shot[]>(`${P(pid)}/scenes/${sid}/shots`),
   createShot: (pid: string, sid: string, b: Partial<Shot>) =>
     post<Shot>(`${P(pid)}/scenes/${sid}/shots`, b),
+  updateShot: (pid: string, shotId: string, b: Partial<Shot>) => patch<Shot>(`${P(pid)}/shots/${shotId}`, b),
+  deleteShot: (pid: string, shotId: string) => del(`${P(pid)}/shots/${shotId}`),
+  duplicateShot: (pid: string, shotId: string) => post<Shot>(`${P(pid)}/shots/${shotId}/duplicate`),
+  reorderShots: (pid: string, sid: string, shot_ids: string[]) =>
+    post<Shot[]>(`${P(pid)}/scenes/${sid}/shots/reorder`, { shot_ids }),
+  lint: (pid: string) => get<Issue[]>(`${P(pid)}/lint`),
+
+  script: (pid: string) => get<ScriptView | null>(`${P(pid)}/script`),
+  uploadScript: (pid: string, form: FormData) => post<ScriptView>(`${P(pid)}/script`, form),
+  importScript: (pid: string, replace: boolean) => post<Scene[]>(`${P(pid)}/script/import`, { replace }),
+
+  bible: (pid: string) => get<BibleEntry[]>(`${P(pid)}/bible`),
+  createBible: (pid: string, b: Partial<BibleEntry>) => post<BibleEntry>(`${P(pid)}/bible`, b),
+  updateBible: (pid: string, id: string, b: Partial<BibleEntry>) => patch<BibleEntry>(`${P(pid)}/bible/${id}`, b),
+  deleteBible: (pid: string, id: string) => del(`${P(pid)}/bible/${id}`),
 
   assets: (pid: string, q: Record<string, string> = {}) =>
     get<Asset[]>(`${P(pid)}/assets?${new URLSearchParams(q)}`),
@@ -165,8 +257,9 @@ export const api = {
   assetUrl: (pid: string, aid: string) => `${P(pid)}/assets/${aid}/file`,
 
   jobs: (pid: string) => get<Job[]>(`${P(pid)}/jobs`),
-  submitJob: (pid: string, b: { kind: string; params?: Record<string, unknown>; shot_id?: string; allow_over_budget?: boolean }) =>
-    post<Job>(`${P(pid)}/jobs`, b),
+  submitJob: (pid: string, b: JobRequest) => post<Job>(`${P(pid)}/jobs`, b),
+  estimateJob: (pid: string, b: JobRequest) =>
+    post<{ estimate_usd: number; over_budget: { message: string } | null }>(`${P(pid)}/jobs/estimate`, b),
   cancelJob: (pid: string, jid: string) => post<Job>(`${P(pid)}/jobs/${jid}/cancel`),
   retryJob: (pid: string, jid: string) => post<Job>(`${P(pid)}/jobs/${jid}/retry`),
   costs: (pid: string) => get<CostSummary>(`${P(pid)}/costs`),
@@ -178,5 +271,15 @@ export const api = {
   deleteSecret: (name: string) => del(`/api/settings/secrets/${name}`),
 };
 
+export interface JobRequest {
+  kind: string;
+  params?: Record<string, unknown>;
+  shot_id?: string;
+  scene_id?: string;
+  allow_over_budget?: boolean;
+}
+
 export const money = (n: number | null | undefined) =>
   n == null ? "—" : `$${n.toFixed(2)}`;
+
+export const label = (s: string) => s.replace(/_/g, " ");

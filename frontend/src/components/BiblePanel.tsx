@@ -1,0 +1,110 @@
+import { FormEvent, useState } from "react";
+
+import { api, BibleEntry } from "../api";
+
+interface Props {
+  projectId: string;
+  entries: BibleEntry[];
+  onChanged: () => void;
+  onError: (msg: string) => void;
+}
+
+const KINDS: BibleEntry["kind"][] = ["character", "location", "prop"];
+const TITLES = { character: "Characters", location: "Locations", prop: "Props" };
+
+// What must look the same in every shot. Phase 3 attaches locked reference images.
+export default function BiblePanel({ projectId, entries, onChanged, onError }: Props) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<BibleEntry["kind"]>("prop");
+
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      onChanged();
+    } catch (e) {
+      onError((e as Error).message);
+    }
+  }
+
+  function add(e: FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return;
+    run(() => api.createBible(projectId, { kind, name: name.trim() }));
+    setName("");
+  }
+
+  return (
+    <section className="card">
+      <h2>Bible</h2>
+      {entries.length === 0 && <p className="muted small">Filled from the script on import and enriched by the breakdown.</p>}
+      {KINDS.map((k) => {
+        const list = entries.filter((e) => e.kind === k);
+        if (!list.length) return null;
+        return (
+          <div key={k} className="bible-group">
+            <h3>{TITLES[k]}</h3>
+            <ul className="bible-list">
+              {list.map((e) =>
+                editing === e.id ? (
+                  <BibleForm key={e.id} entry={e} onCancel={() => setEditing(null)} onSave={(patch) => run(() => api.updateBible(projectId, e.id, patch)).then(() => setEditing(null))} onDelete={() => run(() => api.deleteBible(projectId, e.id))} />
+                ) : (
+                  <li key={e.id}>
+                    <button className="bible-item" onClick={() => setEditing(e.id)}>
+                      <strong>{e.name}</strong>
+                      {e.description ? <span className="small"> {e.description}</span> : <span className="muted small"> add a description</span>}
+                      {typeof e.attributes.wardrobe === "string" && e.attributes.wardrobe && <div className="muted small">Wardrobe: {e.attributes.wardrobe}</div>}
+                    </button>
+                  </li>
+                ),
+              )}
+            </ul>
+          </div>
+        );
+      })}
+      <form className="inline-form" onSubmit={add}>
+        <select value={kind} onChange={(e) => setKind(e.target.value as BibleEntry["kind"])} aria-label="Entry type">
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Entry name" />
+        <button type="submit">Add</button>
+      </form>
+    </section>
+  );
+}
+
+function BibleForm({ entry, onSave, onCancel, onDelete }: { entry: BibleEntry; onSave: (p: Partial<BibleEntry>) => void; onCancel: () => void; onDelete: () => void }) {
+  const [description, setDescription] = useState(entry.description);
+  const [wardrobe, setWardrobe] = useState(String(entry.attributes.wardrobe ?? ""));
+  return (
+    <li className="bible-form">
+      <strong>{entry.name}</strong>
+      <label>
+        Description
+        <textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      {entry.kind === "character" && (
+        <label>
+          Default wardrobe
+          <input value={wardrobe} onChange={(e) => setWardrobe(e.target.value)} />
+        </label>
+      )}
+      <div className="editor-actions">
+        <button className="primary small" onClick={() => onSave({ description, attributes: { ...entry.attributes, wardrobe: wardrobe || undefined } })}>
+          Save
+        </button>
+        <button className="small" onClick={onCancel}>
+          Cancel
+        </button>
+        <span className="spacer" />
+        <button className="small subtle" onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+}

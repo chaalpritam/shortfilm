@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, api, Asset, CostSummary, Job, money, Project, Scene, Shot } from "../api";
+import { ApiError, api, Asset, BibleEntry, CostSummary, Issue, Job, JobRequest, money, Project, Scene, SettingsView, Shot } from "../api";
 import AssetsPanel from "../components/AssetsPanel";
+import BiblePanel from "../components/BiblePanel";
 import JobsPanel from "../components/JobsPanel";
+import LintPanel from "../components/LintPanel";
 import PipelineStrip from "../components/PipelineStrip";
-import ScenesPanel from "../components/ScenesPanel";
-
-type JobRequest = Parameters<typeof api.submitJob>[1];
+import ScriptPanel from "../components/ScriptPanel";
+import ShotListPanel from "../components/ShotListPanel";
 
 export default function ProjectPage({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
@@ -16,6 +17,9 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [costs, setCosts] = useState<CostSummary | null>(null);
   const [selectedShot, setSelectedShot] = useState<string | null>(null);
+  const [issues, setIssues] = useState<Issue[]>([]);
+  const [bible, setBible] = useState<BibleEntry[]>([]);
+  const [settings, setSettings] = useState<SettingsView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [overBudget, setOverBudget] = useState<{ req: JobRequest; message: string } | null>(null);
 
@@ -26,6 +30,14 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
     setShots(Object.fromEntries(entries));
   }, [projectId]);
   const loadAssets = useCallback(() => api.assets(projectId).then(setAssets), [projectId]);
+  const loadLint = useCallback(() => api.lint(projectId).then(setIssues), [projectId]);
+  const loadBible = useCallback(() => api.bible(projectId).then(setBible), [projectId]);
+  const refreshShots = useCallback(() => {
+    loadScenes();
+    loadLint();
+    loadAssets(); // shot edits can make assets stale
+  }, [loadScenes, loadLint, loadAssets]);
+  const reportError = useCallback((msg: string) => setError(msg), []);
   const loadCosts = useCallback(() => api.costs(projectId).then(setCosts), [projectId]);
 
   useEffect(() => {
@@ -33,8 +45,11 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
     loadScenes();
     loadAssets();
     loadCosts();
+    loadLint();
+    loadBible();
+    api.settings().then(setSettings);
     api.jobs(projectId).then(setJobs);
-  }, [projectId, loadScenes, loadAssets, loadCosts]);
+  }, [projectId, loadScenes, loadAssets, loadCosts, loadLint, loadBible]);
 
   // Live updates from the backend.
   useEffect(() => {
@@ -42,14 +57,21 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
     source.addEventListener("job", (e) => {
       const job: Job = JSON.parse((e as MessageEvent).data).job;
       setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
-      if (job.status !== "queued" && job.status !== "running") loadCosts();
+      if (job.status !== "queued" && job.status !== "running") {
+        loadCosts();
+        if (job.kind === "script.breakdown") {
+          loadScenes();
+          loadLint();
+          loadBible();
+        }
+      }
     });
     source.addEventListener("asset", () => {
       loadAssets();
       loadCosts();
     });
     return () => source.close();
-  }, [projectId, loadAssets, loadCosts]);
+  }, [projectId, loadAssets, loadCosts, loadScenes, loadLint, loadBible]);
 
   async function submit(req: JobRequest) {
     setError(null);
@@ -122,17 +144,31 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
 
       <div className="columns">
         <div className="col-main">
-          <ScenesPanel
+          <ScriptPanel
+            projectId={projectId}
+            scenes={scenes}
+            providers={settings?.providers ?? []}
+            defaultProvider={project.provider_overrides.breakdown ?? settings?.stage_defaults.breakdown}
+            onImported={() => {
+              refreshShots();
+              loadBible();
+            }}
+            onSubmit={submit}
+            onError={reportError}
+          />
+          <ShotListPanel
             projectId={projectId}
             scenes={scenes}
             shots={shots}
+            issues={issues}
             selectedShot={selectedShot}
             onSelectShot={setSelectedShot}
-            onChanged={loadScenes}
+            onChanged={refreshShots}
             onError={setError}
           />
           <AssetsPanel
             projectId={projectId}
+            scenes={scenes}
             assets={assets}
             selectedShot={selectedShot}
             onChanged={loadAssets}
@@ -140,6 +176,8 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
           />
         </div>
         <aside className="col-side">
+          <LintPanel issues={issues} scenes={scenes} shots={shots} onSelectShot={setSelectedShot} />
+          <BiblePanel projectId={projectId} entries={bible} onChanged={loadBible} onError={setError} />
           <section className="card">
             <h2>Test the pipeline</h2>
             <p className="muted small">
