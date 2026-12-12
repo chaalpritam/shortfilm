@@ -4,13 +4,14 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation) and 1 (script & breakdown) are done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown) and 2 (Blender blockout) are done.**
 
 ## Requirements
 
 - macOS with [uv](https://docs.astral.sh/uv/), Node 20+ and [pnpm](https://pnpm.io)
 - FFmpeg (`brew install ffmpeg`): used by the mock providers now, and by assembly later
-- Blender (`brew install --cask blender`): needed from Phase 2
+- Blender 4.2 or newer (`brew install --cask blender`), for the blockout. Found automatically
+  on PATH or in /Applications; set `SHORTFILM_BLENDER_PATH` to use another copy.
 
 ## Run it
 
@@ -69,6 +70,27 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
   add, duplicate, reorder, delete; lock a scene to freeze it.
 - **Bible**: characters, locations and props, seeded from the script and filled in by the
   breakdown. Edits you make are kept on re-import.
+
+## What Phase 2 adds
+
+- **3D blockout in Blender**, free and local: each shot is staged from its shot list on a proxy
+  set picked from the scene heading (diner, kitchen, office, car, street, parking lot, woods,
+  rooftop, or a generic room or exterior).
+  - Characters are mannequins that stand on marks named in the action ("behind the counter",
+    "at the door"), sit, walk, reach and point, and keep their places from shot to shot.
+    Voice-over speakers are left out of the set.
+  - The camera follows the shot spec: size, lens, angle, side of the line, and moves such as
+    push-in, pan, truck, crane and handheld. Over-the-shoulder shots sit behind the partner;
+    walks are framed side-on.
+  - Light comes from the time of day (CONTINUOUS scenes carry the previous time over) plus
+    cues in the lighting notes.
+- **Control passes** for the video models: depth, normals, a mask per character (stable
+  colours), edges and OpenPose skeletons, plus the raw pose keypoints.
+- **Open in Blender**: opens a copy of the shot's .blend. Save it, then use "Re-render from
+  .blend" and your hand edits are picked up. Earlier versions are kept.
+- **Blockout animatic** per scene or for the whole film, labelled shot by shot.
+- Editing a shot marks its blockout out of date. A render takes about 25 seconds per 5-second
+  shot at draft size (640 px); frames are deleted as soon as they are encoded.
 
 ## Layout
 

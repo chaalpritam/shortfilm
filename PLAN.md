@@ -87,6 +87,11 @@ merge is not built yet. The Claude breakdown is tested against a stubbed client 
 - User: regenerate a shot, tweak camera in UI, or **Open in Blender** → edit → re-render
   (manual edits are picked up).
 
+**Status: done** (branch `phase-2`, built ahead of Phase 1.5). Mannequins are jointed
+primitives, not rigged characters; the pose library is stand, sit, walk, reach, point, lean,
+crouch and lie. Lighting is keyed from time of day plus a few cues in the lighting notes (neon,
+headlights, candle, flashlight, backlight). The blockout animatic has no sound until Phase 1.5.
+
 ## Phase 3 — Look development & keyframes
 - **Look bible:** style frames, palette, contrast, film stock, grain, lens character.
 - **Identity kits:** character turnaround (front/¾/side/back), face close-up, expressions,
@@ -166,4 +171,5 @@ finished minute.
 | Providers / keys | Adapters for all; `mock` + `manual` work with no keys | pending keys |
 | Audio in v1 | Scratch TTS for timing (Phase 1.5); final audio Phase 6 | assumed — confirm |
 | Breakdown LLM | Claude Opus 5.5 with server-side refusal fallbacks; offline rules provider is the free default | done (Phase 1) |
-| Blender | Not yet installed; needed from Phase 2 (`brew install --cask blender`) | todo |
+| Blender | Blender 5.1 installed; renders run headless with EEVEE (Workbench for masks) | done |
+| Phase order | Phase 2 built before 1.5 once Blender was installed | done |
