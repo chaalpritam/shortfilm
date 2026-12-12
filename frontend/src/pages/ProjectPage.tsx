@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, api, Asset, BibleEntry, CostSummary, Issue, Job, JobRequest, money, Project, Scene, SettingsView, Shot } from "../api";
+import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Job, JobRequest, money, Project, Scene, SettingsView, Shot } from "../api";
 import AssetsPanel from "../components/AssetsPanel";
 import BiblePanel from "../components/BiblePanel";
+import BlockoutPanel from "../components/BlockoutPanel";
 import JobsPanel from "../components/JobsPanel";
 import LintPanel from "../components/LintPanel";
 import PipelineStrip from "../components/PipelineStrip";
@@ -20,6 +21,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
   const [issues, setIssues] = useState<Issue[]>([]);
   const [bible, setBible] = useState<BibleEntry[]>([]);
   const [settings, setSettings] = useState<SettingsView | null>(null);
+  const [blender, setBlender] = useState<BlenderStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [overBudget, setOverBudget] = useState<{ req: JobRequest; message: string } | null>(null);
 
@@ -48,6 +50,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
     loadLint();
     loadBible();
     api.settings().then(setSettings);
+    api.blenderStatus().then(setBlender).catch(() => setBlender({ found: false, path: null, version: null, problem: "Could not check for Blender" }));
     api.jobs(projectId).then(setJobs);
   }, [projectId, loadScenes, loadAssets, loadCosts, loadLint, loadBible]);
 
@@ -165,6 +168,9 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             onSelectShot={setSelectedShot}
             onChanged={refreshShots}
             onError={setError}
+            assets={assets}
+            blender={{ ready: Boolean(blender?.found && !blender.problem), problem: blender?.problem ?? null }}
+            onSubmit={submit}
           />
           <AssetsPanel
             projectId={projectId}
@@ -177,6 +183,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
         </div>
         <aside className="col-side">
           <LintPanel issues={issues} scenes={scenes} shots={shots} onSelectShot={setSelectedShot} />
+          <BlockoutPanel projectId={projectId} status={blender} shots={shots} assets={assets} onSubmit={submit} />
           <BiblePanel projectId={projectId} entries={bible} onChanged={loadBible} onError={setError} />
           <section className="card">
             <h2>Test the pipeline</h2>

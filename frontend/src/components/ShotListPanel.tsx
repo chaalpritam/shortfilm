@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { api, Issue, label, Scene, Shot } from "../api";
+import { api, Asset, Issue, JobRequest, label, Scene, Shot } from "../api";
+import BlockoutView from "./BlockoutView";
 import ShotEditor from "./ShotEditor";
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
   onSelectShot: (id: string | null) => void;
   onChanged: () => void;
   onError: (msg: string) => void;
+  assets: Asset[];
+  blender: { ready: boolean; problem: string | null };
+  onSubmit: (req: JobRequest) => void;
 }
 
 const SIZE_SHORT: Record<string, string> = {
@@ -19,8 +23,10 @@ const SIZE_SHORT: Record<string, string> = {
   close: "CU", extreme_close: "ECU", insert: "INS", over_the_shoulder: "OTS", two_shot: "2S",
 };
 
-export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError }: Props) {
+export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError, assets, blender, onSubmit }: Props) {
   const [openScript, setOpenScript] = useState<string | null>(null);
+  const [openAnimatic, setOpenAnimatic] = useState<string | null>(null);
+  const blockoutOf = (shotId: string) => assets.find((a) => a.shot_id === shotId && a.kind === "blockout_video" && a.is_active);
   const [heading, setHeading] = useState("");
 
   // Bring the selected shot into view (e.g. when picked from the issue list).
@@ -54,6 +60,8 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
           const list = shots[scene.id] ?? [];
           const sceneIssues = issues.filter((i) => i.scene_id === scene.id);
           const total = list.reduce((t, s) => t + s.duration_s, 0);
+          const blocked = list.filter((s) => blockoutOf(s.id)).length;
+          const animatic = assets.find((a) => a.kind === "animatic" && a.slot === "blockout" && a.scene_id === scene.id && a.is_active);
           return (
             <li key={scene.id} className="scene-block">
               <div className="scene-head">
@@ -66,12 +74,35 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                   {scene.synopsis && <div className="muted small">{scene.synopsis}</div>}
                   <div className="muted small">
                     {list.length} shots · {total.toFixed(1)}s{scene.characters?.length ? ` · ${scene.characters.join(", ")}` : ""}
+                    {list.length > 0 && ` · blockout ${blocked}/${list.length}`}
                   </div>
                 </div>
                 <span className="scene-actions">
                   {scene.elements?.length > 0 && (
                     <button className="small" onClick={() => setOpenScript(openScript === scene.id ? null : scene.id)}>
                       {openScript === scene.id ? "Hide script" : "Script"}
+                    </button>
+                  )}
+                  {list.length > 0 && (
+                    <button
+                      className="small"
+                      disabled={!blender.ready}
+                      title={blender.ready ? "Render blockouts for shots that have none or are out of date" : (blender.problem ?? "")}
+                      onClick={() => onSubmit({ kind: "blockout.render", scene_id: scene.id, params: {} })}
+                    >
+                      Blockout
+                    </button>
+                  )}
+                  {blocked > 0 && (
+                    <button
+                      className="small"
+                      title="Cut this scene's blockout clips together in order"
+                      onClick={() => {
+                        if (animatic && openAnimatic !== scene.id) setOpenAnimatic(scene.id);
+                        else onSubmit({ kind: "blockout.animatic", scene_id: scene.id, params: {} });
+                      }}
+                    >
+                      {animatic && openAnimatic !== scene.id ? "Animatic" : "Cut animatic"}
                     </button>
                   )}
                   <button className="small" disabled={scene.locked} onClick={() => run(() => api.createShot(projectId, scene.id, { spec: {} }))}>
@@ -84,6 +115,18 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
               </div>
 
               {openScript === scene.id && <ScriptExcerpt scene={scene} />}
+              {openAnimatic === scene.id && animatic && (
+                <div className="animatic">
+                  <video src={api.assetUrl(projectId, animatic.id)} controls autoPlay playsInline />
+                  <div className="muted small">
+                    Blockout animatic v{animatic.version}
+                    {animatic.stale ? " · out of date: cut it again" : ""} ·{" "}
+                    <button className="link" onClick={() => setOpenAnimatic(null)}>
+                      close
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {list.length > 0 && (
                 <table className="shot-table">
@@ -112,12 +155,25 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                           </td>
                           <td className="small">{shot.duration_s.toFixed(1)}s</td>
                           <td>
+                            <BlockoutDot asset={blockoutOf(shot.id)} />
+                          </td>
+                          <td>
                             <IssueBadge issues={shotIssues} />
                           </td>
                         </tr>,
                         selected && (
                           <tr key={`${shot.id}-edit`} className="editor-row">
-                            <td colSpan={7}>
+                            <td colSpan={8}>
+                              <BlockoutView
+                                projectId={projectId}
+                                shot={shot}
+                                assets={assets}
+                                blender={blender}
+                                locked={scene.locked}
+                                onSubmit={onSubmit}
+                                onChanged={onChanged}
+                                onError={onError}
+                              />
                               <ShotEditor
                                 projectId={projectId}
                                 scene={scene}
@@ -158,6 +214,11 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
       </form>
     </section>
   );
+}
+
+function BlockoutDot({ asset }: { asset: Asset | undefined }) {
+  if (!asset) return <span className="dot none" title="No blockout yet" />;
+  return <span className={`dot ${asset.stale ? "stale" : "fresh"}`} title={asset.stale ? "Blockout out of date" : "Blockout up to date"} />;
 }
 
 function IssueBadge({ issues }: { issues: Issue[] }) {

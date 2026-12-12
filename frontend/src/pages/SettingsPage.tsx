@@ -93,6 +93,7 @@ export default function SettingsPage() {
                 <td>
                   <strong>{p.name}</strong>
                   {p.notes && <div className="muted small">{p.notes}</div>}
+                  {p.problem && <div className="bad small">{p.problem}</div>}
                 </td>
                 <td className="small">{p.stages.join(", ")}</td>
                 <td>

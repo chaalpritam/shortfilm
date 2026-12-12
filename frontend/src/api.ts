@@ -133,6 +133,9 @@ export interface Asset {
   seed: number | null;
   cost_usd: number;
   created_at: string;
+  params: Record<string, unknown>;
+  meta: Record<string, unknown>;
+  notes: string | null;
 }
 
 export interface Job {
@@ -168,6 +171,14 @@ export interface ProviderInfo {
   implemented: boolean;
   upload_only: boolean;
   notes: string;
+  problem: string | null;
+}
+
+export interface BlenderStatus {
+  found: boolean;
+  path: string | null;
+  version: string | null;
+  problem: string | null;
 }
 
 export interface SecretStatus {
@@ -255,6 +266,8 @@ export const api = {
   deleteAsset: (pid: string, aid: string) => del(`${P(pid)}/assets/${aid}`),
   uploadAsset: (pid: string, form: FormData) => post<Asset>(`${P(pid)}/assets/upload`, form),
   assetUrl: (pid: string, aid: string) => `${P(pid)}/assets/${aid}/file`,
+  blenderStatus: () => request<BlenderStatus>("GET", "/api/settings/blender"),
+  openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
 
   jobs: (pid: string) => get<Job[]>(`${P(pid)}/jobs`),
   submitJob: (pid: string, b: JobRequest) => post<Job>(`${P(pid)}/jobs`, b),
