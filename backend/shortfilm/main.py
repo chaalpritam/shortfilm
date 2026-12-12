@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from shortfilm import __version__
-from shortfilm.api import assets, jobs, projects
+from shortfilm.api import assets, jobs, projects, script
 from shortfilm.api import settings as settings_api
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine
@@ -56,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(assets.router)
     app.include_router(jobs.router)
     app.include_router(settings_api.router)
+    app.include_router(script.router)
 
     @app.get("/api/health")
     def health() -> dict:

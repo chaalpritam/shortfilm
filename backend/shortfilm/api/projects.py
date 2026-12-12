@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from sqlmodel import Session, delete, func, select
+from sqlmodel import Session, delete, func, select, update
 
 from shortfilm.api.deps import (
     SessionDep,
@@ -20,6 +20,7 @@ from shortfilm.models import (
     ACTIVE_JOB_STATUSES,
     Asset,
     AssetInput,
+    BibleEntry,
     CostEntry,
     Job,
     Project,
@@ -146,6 +147,9 @@ def delete_project(project_id: str, session: SessionDep, storage: StorageDep) ->
     active = select(Job.id).where(Job.project_id == project_id, Job.status.in_(ACTIVE_JOB_STATUSES))
     if session.exec(active).first():
         raise HTTPException(409, "Project has queued or running jobs; cancel them first")
+    # Scenes point at their script asset and assets point at scenes: break the cycle first.
+    session.exec(update(Scene).where(Scene.project_id == project_id).values(script_asset_id=None))
+    session.exec(delete(BibleEntry).where(BibleEntry.project_id == project_id))
     asset_ids = select(Asset.id).where(Asset.project_id == project_id)
     session.exec(delete(AssetInput).where(AssetInput.asset_id.in_(asset_ids)))
     session.exec(delete(AssetInput).where(AssetInput.input_asset_id.in_(asset_ids)))

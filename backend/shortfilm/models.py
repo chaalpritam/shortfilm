@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -94,6 +94,11 @@ class Scene(SQLModel, table=True):
     synopsis: str = ""
     locked: bool = False
     budget_usd: float | None = None
+    scene_number: str | None = None
+    characters: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    # Parsed script elements (action / dialogue / transition) for this scene.
+    elements: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    script_asset_id: str | None = Field(default=None, foreign_key="asset.id")
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -182,3 +187,28 @@ class AppSetting(SQLModel, table=True):
 
     key: str = Field(primary_key=True)
     value: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+
+
+class BibleKind(StrEnum):
+    character = "character"
+    location = "location"
+    prop = "prop"
+
+
+class BibleEntry(SQLModel, table=True):
+    """A character, location or prop that must look the same in every shot.
+
+    Phase 1 fills names and descriptions from the script; Phase 3 adds locked reference sheets.
+    """
+
+    __table_args__ = (UniqueConstraint("project_id", "kind", "name"),)
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="project.id", index=True)
+    kind: BibleKind
+    name: str
+    description: str = ""
+    # Free-form details: age, look, default wardrobe, key props, colour notes…
+    attributes: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)

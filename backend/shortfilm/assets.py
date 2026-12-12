@@ -157,6 +157,8 @@ def dependents_of(session: Session, asset_id: str) -> list[Asset]:
 def delete_asset(session: Session, storage: ProjectStorage, asset: Asset) -> None:
     if dependents_of(session, asset.id):
         raise AssetError("other assets were made from this one; delete those first")
+    if session.exec(select(Scene.id).where(Scene.script_asset_id == asset.id)).first():
+        raise AssetError("scenes were imported from this script; re-import another version first")
     for edge in session.exec(select(AssetInput).where(AssetInput.asset_id == asset.id)):
         session.delete(edge)
     session.flush()  # edges must go before the asset row (FK)
