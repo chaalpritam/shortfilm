@@ -53,6 +53,7 @@ class AssetKind(StrEnum):
     reference_location = "reference_location"
     look_frame = "look_frame"
     keyframe = "keyframe"
+    blockout_scene = "blockout_scene"  # the .blend file a blockout was rendered from
     video_take = "video_take"
     final_cut = "final_cut"
     other = "other"

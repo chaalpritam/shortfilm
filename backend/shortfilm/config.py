@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     # Start the job worker together with the app (tests turn this off).
     start_worker: bool = True
+    # Blender executable for the blockout stage. Found automatically when unset.
+    blender_path: Path | None = None
 
     @property
     def db_path(self) -> Path:

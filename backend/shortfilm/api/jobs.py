@@ -110,6 +110,8 @@ def _check_provider(secrets: SecretStore, stage: Stage, provider_id: str | None)
         raise HTTPException(400, f"{info.name} is planned but its adapter is not built yet")
     if stage not in info.stages:
         raise HTTPException(400, f"{info.name} does not handle the {stage} stage")
+    if info.problem:
+        raise HTTPException(400, f"{info.name} cannot run: {info.problem}")
     missing = [n for n in info.secrets if not secrets.get(n)]
     if missing:
         raise HTTPException(400, f"{info.name} needs API key(s): {', '.join(missing)}")

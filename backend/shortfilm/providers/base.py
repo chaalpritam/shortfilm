@@ -23,6 +23,7 @@ class ProviderType(StrEnum):
     tts = "tts"
     llm = "llm"
     vision = "vision"
+    blockout = "blockout"
 
 
 class ImageMode(StrEnum):
@@ -52,6 +53,8 @@ class ProviderInfo(BaseModel):
     upload_only: bool = False  # the user supplies files by hand (no API call)
     max_duration_s: float | None = None
     notes: str = ""
+    # Set when the provider cannot run on this machine right now (e.g. Blender not found).
+    problem: str | None = None
 
 
 class ImageRequest(BaseModel):
@@ -100,6 +103,14 @@ class Provider(ABC):
 
     def missing_secrets(self, secrets: dict[str, str]) -> list[str]:
         return [name for name in self.info.secrets if not secrets.get(name)]
+
+    def problem(self) -> str | None:
+        """Why this provider cannot run here right now, or None if it can."""
+        return None
+
+    def current_info(self) -> ProviderInfo:
+        problem = self.problem()
+        return self.info.model_copy(update={"problem": problem}) if problem else self.info
 
 
 class ImageProvider(Provider):

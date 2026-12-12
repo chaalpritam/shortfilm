@@ -43,6 +43,10 @@ def _register_builtin_breakdown() -> None:
     register_adapter(RulesBreakdownProvider())
     register_adapter(ClaudeBreakdownProvider())
 
+    from shortfilm.blockout.provider import BlenderBlockoutProvider
+
+    register_adapter(BlenderBlockoutProvider())
+
 
 MANUAL = ProviderInfo(
     id="manual",
@@ -141,7 +145,7 @@ _planned(
 
 
 def catalog() -> list[ProviderInfo]:
-    infos = [p.info for p in _ADAPTERS.values()] + [MANUAL] + list(_PLANNED.values())
+    infos = [p.current_info() for p in _ADAPTERS.values()] + [MANUAL] + list(_PLANNED.values())
     return sorted(infos, key=lambda i: (not i.implemented, i.type, i.name))
 
 
@@ -149,7 +153,7 @@ def info(provider_id: str) -> ProviderInfo | None:
     if provider_id == MANUAL.id:
         return MANUAL
     adapter = _ADAPTERS.get(provider_id)
-    return adapter.info if adapter else _PLANNED.get(provider_id)
+    return adapter.current_info() if adapter else _PLANNED.get(provider_id)
 
 
 def adapter(provider_id: str) -> Provider | None:
