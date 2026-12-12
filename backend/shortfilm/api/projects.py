@@ -1,5 +1,6 @@
 """Projects, scenes and shots."""
 
+import json
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -15,6 +16,7 @@ from shortfilm.api.deps import (
 )
 from shortfilm.api.settings import validate_stage_choices
 from shortfilm.assets import recompute_stale
+from shortfilm.breakdown.lint import Issue, lint_across_scenes, lint_scene
 from shortfilm.costs import CostSummary, summarize
 from shortfilm.models import (
     ACTIVE_JOB_STATUSES,
@@ -271,3 +273,71 @@ def delete_shot(project_id: str, shot_id: str, session: SessionDep) -> None:
 @router.get("/{project_id}/costs")
 def project_costs(project_id: str, session: SessionDep) -> CostSummary:
     return summarize(session, project_or_404(session, project_id))
+
+
+# ---------- shot list editing & checks ----------
+
+
+class ShotOrder(BaseModel):
+    shot_ids: list[str]
+
+
+@router.post("/{project_id}/scenes/{scene_id}/shots/reorder")
+def reorder_shots(
+    project_id: str, scene_id: str, body: ShotOrder, session: SessionDep
+) -> list[Shot]:
+    scene = scene_in_project(session, project_id, scene_id)
+    _ensure_unlocked(scene)
+    shots = {s.id: s for s in session.exec(select(Shot).where(Shot.scene_id == scene_id))}
+    if sorted(body.shot_ids) != sorted(shots):
+        raise HTTPException(400, "shot_ids must list every shot in the scene exactly once")
+    for i, shot_id in enumerate(body.shot_ids):
+        shots[shot_id].index = i
+        session.add(shots[shot_id])
+    session.commit()
+    return list(session.exec(select(Shot).where(Shot.scene_id == scene_id).order_by(Shot.index)))
+
+
+@router.post("/{project_id}/shots/{shot_id}/duplicate", status_code=201)
+def duplicate_shot(project_id: str, shot_id: str, session: SessionDep) -> Shot:
+    """Insert a copy right after this shot, e.g. to split it in two."""
+    scene, shot = shot_in_project(session, project_id, shot_id)
+    _ensure_unlocked(scene)
+    later = session.exec(
+        select(Shot).where(Shot.scene_id == scene.id, Shot.index > shot.index)
+    ).all()
+    for other in later:
+        other.index += 1
+        session.add(other)
+    copy = Shot(
+        scene_id=scene.id,
+        index=shot.index + 1,
+        spec=json.loads(json.dumps(shot.spec)),
+        duration_s=shot.duration_s,
+        provider_overrides=dict(shot.provider_overrides),
+    )
+    session.add(copy)
+    session.commit()
+    session.refresh(copy)
+    return copy
+
+
+@router.get("/{project_id}/lint")
+def lint_project(project_id: str, session: SessionDep, scene_id: str | None = None) -> list[Issue]:
+    """Film-grammar and continuity advice for the shot lists."""
+    project_or_404(session, project_id)
+    scenes = list(
+        session.exec(select(Scene).where(Scene.project_id == project_id).order_by(Scene.index))
+    )
+    by_scene = {
+        s.id: list(session.exec(select(Shot).where(Shot.scene_id == s.id).order_by(Shot.index)))
+        for s in scenes
+    }
+    issues = lint_across_scenes(scenes, by_scene)
+    for scene in scenes:
+        issues += lint_scene(scene, by_scene[scene.id])
+    if scene_id:
+        issues = [i for i in issues if i.scene_id == scene_id]
+    order = {"error": 0, "warning": 1, "info": 2}
+    index = {s.id: s.index for s in scenes}
+    return sorted(issues, key=lambda i: (index.get(i.scene_id, 0), order[i.severity]))

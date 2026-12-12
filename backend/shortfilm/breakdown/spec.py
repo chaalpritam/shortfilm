@@ -74,7 +74,7 @@ class Continuity(BaseModel):
 
 
 class ShotSpec(BaseModel):
-    description: str = Field(description="What the audience sees, in one or two sentences")
+    description: str = Field("", description="What the audience sees, in one or two sentences")
     size: ShotSize = "medium"
     angle: CameraAngle = "eye_level"
     lens_mm: int = Field(35, description="Focal length on a full-frame camera")
