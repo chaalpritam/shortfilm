@@ -9,7 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from shortfilm import __version__
 from shortfilm.api import assets, blockout, jobs, projects, script
 from shortfilm.api import settings as settings_api
+from shortfilm.audio import job as audio_job  # noqa: F401  (registers dialogue.generate)
 from shortfilm.blockout import job as blockout_job  # noqa: F401  (registers blockout.*)
+from shortfilm.blockout import storyboard  # noqa: F401  (registers storyboard.generate)
 from shortfilm.breakdown import job as breakdown_job  # noqa: F401  (registers script.breakdown)
 from shortfilm.config import Settings, get_settings
 from shortfilm.db import make_engine

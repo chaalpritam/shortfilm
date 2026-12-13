@@ -43,9 +43,12 @@ def _register_builtin_breakdown() -> None:
     register_adapter(RulesBreakdownProvider())
     register_adapter(ClaudeBreakdownProvider())
 
-    from shortfilm.blockout.provider import BlenderBlockoutProvider
+    from shortfilm.audio.tts import MacSayProvider
+    from shortfilm.blockout.provider import BlenderBlockoutProvider, SketchStoryboardProvider
 
     register_adapter(BlenderBlockoutProvider())
+    register_adapter(SketchStoryboardProvider())
+    register_adapter(MacSayProvider())
 
 
 MANUAL = ProviderInfo(
@@ -165,7 +168,8 @@ def known_secret_names() -> set[str]:
 
 
 def runnable_for(stage: Stage) -> list[ProviderInfo]:
-    return [p.info for p in _ADAPTERS.values() if stage in p.info.stages]
+    infos = [p.info for p in _ADAPTERS.values() if stage in p.info.stages]
+    return sorted(infos, key=lambda i: not i.preferred)  # stable: registration order otherwise
 
 
 # ---------- stage defaults ----------

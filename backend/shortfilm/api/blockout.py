@@ -86,3 +86,11 @@ def open_in_blender(
         session.refresh(copy)
     request.app.state.launch_blender(storage.resolve(project_id, copy.path))
     return copy
+
+
+@router.get("/api/settings/voices")
+def voices() -> dict:
+    """Voices the scratch dialogue can use (set one per character in the Bible)."""
+    from shortfilm.audio.job import provider_voices
+
+    return provider_voices()

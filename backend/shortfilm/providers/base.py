@@ -53,6 +53,8 @@ class ProviderInfo(BaseModel):
     upload_only: bool = False  # the user supplies files by hand (no API call)
     max_duration_s: float | None = None
     notes: str = ""
+    # Picked first when no default is set for a stage (e.g. free local tools over mocks).
+    preferred: bool = False
     # Set when the provider cannot run on this machine right now (e.g. Blender not found).
     problem: str | None = None
 

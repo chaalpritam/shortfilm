@@ -367,7 +367,10 @@ def main():
     if len(args) > 3:
         import render_passes
 
-        render_passes.render_all(Path(args[2]), args[3].split(","), samples, start=0.05)
+        still = int(args[5]) if len(args) > 5 else None
+        render_passes.render_all(
+            Path(args[2]), args[3].split(","), samples, start=0.05, still=still
+        )
 
 
 if __name__ == "__main__":

@@ -4,8 +4,8 @@
   the .blend and render the passes. By default only shots without an up-to-date blockout.
 - ``blockout.rerender``: render the passes again from the shot's active .blend, e.g. after the
   user edited it in Blender ("Open in Blender").
-- ``blockout.animatic``: cut the active blockout clips together (scene or whole film), with
-  each shot labelled and a slate for shots that have no blockout yet.
+- ``animatic.cut``: the timed animatic (scene or whole film): each shot's best picture
+  (blockout, else storyboard, else a slate), its scratch dialogue, and the temp music.
 
 Every pass is a control_pass asset (slot = pass name) made from the .blend asset, so changing
 a shot marks its whole blockout stale.
@@ -338,27 +338,52 @@ def _label_filter(label_file: Path, font: Path | None, size: int) -> str:
             "fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6")  # fmt: skip
 
 
-@job_handler(
-    "blockout.animatic",
-    title="Cut the blockout animatic",
-    description="Join the active blockout clips in script order, labelled shot by shot.",
+MUSIC_BED = (
+    "[1:a]aresample=48000,aformat=channel_layouts=mono,volume=0.25[m];"
+    "[0:a][m]amix=inputs=2:duration=first:normalize=0[a]"
 )
-async def blockout_animatic(ctx: JobContext, params: dict) -> dict:
+
+
+@job_handler(
+    "animatic.cut",
+    title="Cut the animatic",
+    description="Every shot in script order with its scratch dialogue and the temp music.",
+)
+async def cut_animatic(ctx: JobContext, params: dict) -> dict:
+    """Each shot shows the best picture it has: blockout clip, else storyboard, else a slate.
+
+    ``prefer="storyboard"`` uses boards even where a blockout exists (the pure board animatic).
+    """
     scene_id = params.get("scene_id") or ctx.scene_id
+    prefer = params.get("prefer", "blockout")
     with ctx.session() as s:
         project = s.get(Project, ctx.project_id)
         scenes = [sc for sc in _scenes(s, ctx.project_id) if not scene_id or sc.id == scene_id]
-        items: list[tuple[str, float, Path | None, str | None]] = []
+        items = []
         for scene in scenes:
             for shot in _shots(s, scene.id):
                 spec = _spec(shot)
                 label = (f"{scene.index + 1}.{shot.index + 1}  {spec.size.replace('_', ' ')}  "
                          f"{spec.lens_mm}mm")  # fmt: skip
                 clip = _active(s, shot.id, AssetKind.blockout_video)
-                path = (
-                    ctx.storage.resolve(ctx.project_id, clip.path) if clip and clip.path else None
-                )
-                items.append((label, shot.duration_s, path, clip.id if clip else None))
+                board = _active(s, shot.id, AssetKind.storyboard)
+                audio = _active(s, shot.id, AssetKind.dialogue_audio)
+                if prefer == "storyboard" and board:
+                    clip = None
+                picture = clip or board
+                items.append({
+                    "label": label, "duration": shot.duration_s,
+                    "path": ctx.storage.resolve(ctx.project_id, picture.path) if picture and picture.path else None,
+                    "still": picture is not None and picture.kind == AssetKind.storyboard,
+                    "audio": ctx.storage.resolve(ctx.project_id, audio.path) if audio and audio.path else None,
+                    "inputs": [a.id for a in (picture, audio) if a],
+                    "source": "blockout" if clip else "storyboard" if board else "slate",
+                })  # fmt: skip
+        music = s.exec(select(Asset).where(Asset.project_id == ctx.project_id, Asset.is_active,
+                                           Asset.kind == AssetKind.music)).first()  # fmt: skip
+        music_path = (
+            ctx.storage.resolve(ctx.project_id, music.path) if music and music.path else None
+        )
     if not items:
         raise ProviderError("No shots to cut together yet")
 
@@ -366,40 +391,64 @@ async def blockout_animatic(ctx: JobContext, params: dict) -> dict:
     fps = project.fps
     font = _font()
     fontsize = max(12, height // 22)
+    fit = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+           f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=0x202020,fps={fps},format=yuv420p")  # fmt: skip
     parts: list[Path] = []
-    for n, (label, duration, path, _) in enumerate(items):
-        ctx.progress(0.9 * n / len(items), f"Preparing {label.split()[0]}")
+    for n, item in enumerate(items):
+        ctx.progress(0.85 * n / len(items), f"Preparing {item['label'].split()[0]}")
         label_file = ctx.workdir / f"label_{n}.txt"
-        label_file.write_text(label if path else f"{label}  (no blockout yet)")
+        label_file.write_text(item["label"] if item["path"] else f"{item['label']}  (nothing yet)")
         out = ctx.workdir / f"part_{n:04d}.mp4"
-        draw = _label_filter(label_file, font, fontsize)
-        fit = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-               f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p")  # fmt: skip
-        if path is not None:
-            source = ["-i", str(path)]
+        dur = f"{item['duration']:.3f}"
+        if item["path"] is None:
+            video = ["-f", "lavfi", "-i", f"color=c=0x202020:s={width}x{height}:r={fps}"]
+        elif item["still"]:
+            video = ["-loop", "1", "-framerate", str(fps), "-i", str(item["path"])]
         else:
-            source = [
-                "-f",
-                "lavfi",
-                "-i",
-                f"color=c=0x202020:s={width}x{height}:r={fps}:d={duration}",
-            ]
-        await asyncio.to_thread(_ffmpeg, [*source, "-t", f"{duration:.3f}", "-vf", f"{fit},{draw}",
-                                          "-an", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast",
-                                          "-pix_fmt", "yuv420p", str(out)])  # fmt: skip
+            video = ["-i", str(item["path"])]
+        audio = (["-i", str(item["audio"])] if item["audio"]
+                 else ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono"])  # fmt: skip
+        await asyncio.to_thread(_ffmpeg, [
+            *video, *audio, "-map", "0:v", "-map", "1:a",
+            "-vf", f"{fit},{_label_filter(label_file, font, fontsize)}",
+            "-af", "aresample=48000,aformat=channel_layouts=mono,apad",
+            "-t", dur, "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "96k", "-ar", "48000", str(out),
+        ])  # fmt: skip
         parts.append(out)
 
     concat = ctx.workdir / "parts.txt"
     concat.write_text("".join(f"file '{p.name}'\n" for p in parts))
-    film = ctx.workdir / "animatic.mp4"
+    joined = ctx.workdir / "joined.mp4"
     await asyncio.to_thread(_ffmpeg, ["-f", "concat", "-safe", "0", "-i", str(concat), "-c", "copy",
-                                      "-movflags", "+faststart", str(film)])  # fmt: skip
+                                      str(joined)])  # fmt: skip
+    film = ctx.workdir / "animatic.mp4"
+    if music_path is not None:
+        ctx.progress(0.9, "Laying the temp music under the dialogue")
+        await asyncio.to_thread(_ffmpeg, [
+            "-i", str(joined), "-stream_loop", "-1", "-i", str(music_path),
+            "-filter_complex", MUSIC_BED,
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart", str(film),
+        ])  # fmt: skip
+    else:
+        await asyncio.to_thread(_ffmpeg, ["-i", str(joined), "-c", "copy", "-movflags", "+faststart",
+                                          str(film)])  # fmt: skip
     ctx.progress(0.95, "Saving")
-    total = sum(d for _, d, _, _ in items)
-    missing = sum(1 for *_, p, _ in items if p is None)
+    total = sum(i["duration"] for i in items)
+    sources = {
+        k: sum(1 for i in items if i["source"] == k) for k in ("blockout", "storyboard", "slate")
+    }
+    inputs = [a for i in items for a in i["inputs"]] + ([music.id] if music_path else [])
     asset = ctx.add_asset(
-        AssetKind.animatic, film, slot="blockout", scene_id=scene_id, shot_id=None,
-        inputs=[a for *_, a in items if a], mime_type="video/mp4", provider="ffmpeg",
-        meta={"duration_s": round(total, 2), "shots": len(items), "missing": missing},
+        AssetKind.animatic, film, slot="main", scene_id=scene_id, shot_id=None, inputs=inputs,
+        mime_type="video/mp4", provider="ffmpeg",
+        meta={"duration_s": round(total, 2), "shots": len(items), "sources": sources,
+              "music": bool(music_path), "dialogue_shots": sum(1 for i in items if i["audio"])},
     )  # fmt: skip
-    return {"asset_id": asset.id, "duration_s": total, "missing": missing}
+    return {
+        "asset_id": asset.id,
+        "duration_s": total,
+        "missing": sources["slate"],
+        "sources": sources,
+    }

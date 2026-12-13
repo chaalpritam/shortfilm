@@ -27,3 +27,21 @@ class BlenderBlockoutProvider(Provider):
     def model(self) -> str:
         blender = find_blender()
         return f"Blender {blender.version}" if blender else "Blender"
+
+
+class SketchStoryboardProvider(Provider):
+    info = ProviderInfo(
+        id="sketch",
+        name="Pencil sketch from staging (local)",
+        type=ProviderType.image,
+        stages=[Stage.storyboard],
+        preferred=True,
+        notes="Draws each shot as a pencil board from the blockout staging. Free, a few seconds "
+        "per shot, and the framing matches what the blockout will render.",
+    )
+
+    def problem(self) -> str | None:
+        blender = find_blender()
+        if blender is None:
+            return "Needs Blender: install it, or set SHORTFILM_BLENDER_PATH"
+        return version_problem(blender.version)

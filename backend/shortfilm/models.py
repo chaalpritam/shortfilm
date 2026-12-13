@@ -46,6 +46,7 @@ class AssetKind(StrEnum):
     shot_list = "shot_list"
     storyboard = "storyboard"
     dialogue_audio = "dialogue_audio"
+    music = "music"  # temp score for the animatic (uploaded)
     animatic = "animatic"
     blockout_video = "blockout_video"
     control_pass = "control_pass"

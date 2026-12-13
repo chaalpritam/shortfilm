@@ -103,7 +103,7 @@ def test_render_edit_rerender_and_animatic(wc, tmp_path):  # noqa: F811
     assert video["stale"]
 
     # The animatic cuts every shot of the scene, slating the ones not rendered yet.
-    done = submit(wc, pid, "blockout.animatic", scene_id=scene["id"], params={})
+    done = submit(wc, pid, "animatic.cut", scene_id=scene["id"], params={})
     assert done["result"]["missing"] == len(shots) - 1
     animatic = assets(wc, pid, kind="animatic")[0]
-    assert animatic["slot"] == "blockout" and animatic["scene_id"] == scene["id"]
+    assert animatic["slot"] == "main" and animatic["scene_id"] == scene["id"]

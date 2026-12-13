@@ -132,8 +132,14 @@ def _pose_json(scene, cam, path: Path):
     }))  # fmt: skip
 
 
-def render_all(out_dir: Path, passes: list[str], samples: int, start: float = 0.0):
+def render_all(
+    out_dir: Path, passes: list[str], samples: int, start: float = 0.0, still: int | None = None
+):
+    """Render ``passes``; with ``still``, only that frame (used for storyboards)."""
     scene = bpy.context.scene
+    if still is not None:
+        frame = min(max(still, scene.frame_start), scene.frame_end)
+        scene.frame_start = scene.frame_end = frame
     cam = scene.camera
     if cam is None:
         raise RuntimeError("the scene has no camera")
