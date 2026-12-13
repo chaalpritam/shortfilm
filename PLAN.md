@@ -75,6 +75,14 @@ merge is not built yet. The Claude breakdown is tested against a stubbed client 
 - Cheap sketch **storyboard frames** per shot → approve framing/coverage before 3D or expensive gen.
 - Timed **animatic** (boards + scratch dialogue + temp music) to judge pacing early.
 
+**Status: done** (branch `phase-1-5`, on top of `phase-2`). Scratch voices are the Mac's own
+(`say`), cast automatically per character or picked in the Bible; a parenthetical like
+"(whispering)" or "(shouting)" changes the pace. Reading a shot's lines retimes it to the
+reading plus a beat (locked scenes are left alone). Boards are pencil sketches drawn from the
+blockout staging (one Blender frame), or come from any image provider. One animatic job uses
+the best picture each shot has (blockout, then board, then a slate) with its dialogue, and
+lays uploaded temp music under it.
+
 ## Phase 2 — 3D blockout in Blender
 - `build_shot.py` reads shot JSON → set from **proxy assets** (location templates, low-poly props),
   **mannequins** with a **pose library** driven by script verbs (sit, walk, reach, look-at),
@@ -83,14 +91,14 @@ merge is not built yet. The Claude breakdown is tested against a stubbed client 
 - **Camera rig** with real focal length / sensor; moves (dolly, pan, push-in); data flows into prompts.
 - Render per shot (EEVEE/Workbench) + **control passes**: depth, normals, pose skeleton,
   edges (canny), **per-character ID masks**.
-- Blockout animatic (replaces storyboard animatic, keeps timing).
+- Blockout animatic (the same animatic, with blockout clips in place of boards; keeps timing).
 - User: regenerate a shot, tweak camera in UI, or **Open in Blender** → edit → re-render
   (manual edits are picked up).
 
 **Status: done** (branch `phase-2`, built ahead of Phase 1.5). Mannequins are jointed
 primitives, not rigged characters; the pose library is stand, sit, walk, reach, point, lean,
 crouch and lie. Lighting is keyed from time of day plus a few cues in the lighting notes (neon,
-headlights, candle, flashlight, backlight). The blockout animatic has no sound until Phase 1.5.
+headlights, candle, flashlight, backlight).
 
 ## Phase 3 — Look development & keyframes
 - **Look bible:** style frames, palette, contrast, film stock, grain, lens character.

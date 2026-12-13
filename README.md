@@ -4,7 +4,7 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown) and 2 (Blender blockout) are done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio) and 2 (Blender blockout) are done.**
 
 ## Requirements
 
@@ -71,6 +71,20 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
 - **Bible**: characters, locations and props, seeded from the script and filled in by the
   breakdown. Edits you make are kept on re-import.
 
+## What Phase 1.5 adds
+
+- **Scratch dialogue**, free and offline, in the Mac's own voices. Each character gets a
+  different voice automatically; pick one in the Bible to change it. Delivery notes like
+  "(whispering)" slow the reading down; "(shouting)" speeds it up.
+- **Shot lengths from real readings**: reading a shot's lines retimes it to the reading plus a
+  beat, so the cut plays at a believable pace. Locked scenes are never retimed. A retimed
+  shot's board and blockout are marked out of date.
+- **Storyboards**: a pencil sketch per shot drawn from the blockout staging, with a caption
+  (shot, size, lens, move, action, first line). Or choose an image model (Nano Banana etc.).
+- **Timed animatic** per scene or for the film: each shot shows its blockout if it has one,
+  else its board, else a slate, with the scratch dialogue. Upload temp music in the Previs
+  card and it plays under the dialogue.
+
 ## What Phase 2 adds
 
 - **3D blockout in Blender**, free and local: each shot is staged from its shot list on a proxy
@@ -88,7 +102,7 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
   colours), edges and OpenPose skeletons, plus the raw pose keypoints.
 - **Open in Blender**: opens a copy of the shot's .blend. Save it, then use "Re-render from
   .blend" and your hand edits are picked up. Earlier versions are kept.
-- **Blockout animatic** per scene or for the whole film, labelled shot by shot.
+- The animatic uses blockout clips wherever a shot has one.
 - Editing a shot marks its blockout out of date. A render takes about 25 seconds per 5-second
   shot at draft size (640 px); frames are deleted as soon as they are encoded.
 
