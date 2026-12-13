@@ -40,6 +40,7 @@ export interface PackTarget {
   view?: string;
   shot_id?: string;
   frame?: "first" | "last";
+  corrections?: string[]; // what a review said the next attempt must show
 }
 
 export interface PromptPack {
@@ -173,6 +174,32 @@ export interface Asset {
   params: Record<string, unknown>;
   meta: Record<string, unknown>;
   notes: string | null;
+}
+
+export interface QACheck {
+  name: string;
+  score: number;
+  verdict: "pass" | "warn" | "fail";
+  source: "measured" | "critic";
+  problem: string;
+  fix: string;
+}
+
+export interface QAView {
+  report: {
+    id: string;
+    asset_id: string;
+    provider: string;
+    model: string | null;
+    verdict: "pass" | "warn" | "fail";
+    score: number;
+    summary: string;
+    checks: QACheck[];
+    decision: "accepted" | "rejected" | null;
+  };
+  verdict: "pass" | "warn" | "fail"; // after the user's decision
+  outdated: boolean;
+  corrections: string[];
 }
 
 export interface Job {
@@ -313,6 +340,9 @@ export const api = {
   openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
   voices: () => request<VoiceList>("GET", "/api/settings/voices"),
   promptPack: (pid: string, target: PackTarget) => post<PromptPack>(`${P(pid)}/prompt-pack`, target),
+
+  reviews: (pid: string) => get<QAView[]>(`${P(pid)}/qa`),
+  decideReview: (pid: string, id: string, decision: "accepted" | "rejected" | null) => patch<QAView>(`${P(pid)}/qa/${id}`, { decision }),
 
   jobs: (pid: string) => get<Job[]>(`${P(pid)}/jobs`),
   submitJob: (pid: string, b: JobRequest) => post<Job>(`${P(pid)}/jobs`, b),

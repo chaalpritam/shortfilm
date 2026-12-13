@@ -1,6 +1,7 @@
 import { ChangeEvent, useState } from "react";
 
 import { api, Asset, PackTarget, PromptPack, ProviderInfo } from "../api";
+import { Reviews, VerdictTag } from "./review";
 
 // Shared Phase 3 pieces: pick a hero among versions, make an image by hand, choose a provider.
 
@@ -56,10 +57,11 @@ interface GalleryProps {
   label: string;
   onChanged: () => void;
   onError: (msg: string) => void;
+  reviews?: Reviews;
 }
 
 // The active version large, the others small: click one to make it the hero.
-export function SlotGallery({ projectId, versions, label, onChanged, onError }: GalleryProps) {
+export function SlotGallery({ projectId, versions, label, onChanged, onError, reviews = {} }: GalleryProps) {
   const sorted = [...versions].sort((a, b) => b.version - a.version);
   const active = sorted.find((a) => a.is_active) ?? sorted[0];
   if (!active) return <div className="art-empty">{label}: nothing yet</div>;
@@ -83,6 +85,7 @@ export function SlotGallery({ projectId, versions, label, onChanged, onError }: 
           {label} · v{active.version}
           {active.is_active ? "" : " (none picked)"}
         </span>
+        <VerdictTag view={reviews[active.id]} />
         {active.stale && <span className="tag stale">out of date</span>}
         <span className="muted">{active.provider === "midjourney" ? "Midjourney" : active.model ?? active.provider}</span>
       </figcaption>
@@ -97,6 +100,11 @@ export function SlotGallery({ projectId, versions, label, onChanged, onError }: 
               onClick={() => a.id !== active.id && pick(a)}
             >
               <img src={api.assetUrl(projectId, a.id)} alt={`Version ${a.version}`} />
+              {reviews[a.id] && !reviews[a.id].outdated && (
+                <span className={`score v-${reviews[a.id].verdict}`} title={reviews[a.id].report.summary}>
+                  {reviews[a.id].report.score}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -168,10 +176,13 @@ export function ByHand({ projectId, target, onChanged, onError }: ByHandProps) {
   return (
     <div className="by-hand">
       <button className="small" onClick={toggle} aria-expanded={open}>
-        {open ? "Hide prompt" : "Prompt for Midjourney"}
+        {open ? "Hide prompt" : target.corrections?.length ? "Corrected prompt for Midjourney" : "Prompt for Midjourney"}
       </button>
       {open && pack && (
         <div className="by-hand-body">
+          {target.corrections && target.corrections.length > 0 && (
+            <p className="muted small">The prompt now asks for: {target.corrections.join("; ")}.</p>
+          )}
           {pack.hints.length > 0 && (
             <ul className="hints">
               {pack.hints.map((h) => (

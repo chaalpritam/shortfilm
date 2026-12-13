@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Job, JobRequest, money, Project, ProviderInfo, Scene, SettingsView, Shot } from "../api";
+import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Job, JobRequest, money, Project, ProviderInfo, QAView, Scene, SettingsView, Shot } from "../api";
 import AssetsPanel from "../components/AssetsPanel";
 import BiblePanel from "../components/BiblePanel";
 import BlockoutPanel from "../components/BlockoutPanel";
@@ -8,6 +8,7 @@ import LookDevPanel from "../components/LookDevPanel";
 import JobsPanel from "../components/JobsPanel";
 import LintPanel from "../components/LintPanel";
 import PipelineStrip from "../components/PipelineStrip";
+import QAPanel from "../components/QAPanel";
 import ScriptPanel from "../components/ScriptPanel";
 import ShotListPanel from "../components/ShotListPanel";
 
@@ -24,6 +25,8 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
   const [bible, setBible] = useState<BibleEntry[]>([]);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [blender, setBlender] = useState<BlenderStatus | null>(null);
+  const [reviews, setReviews] = useState<Record<string, QAView>>({});
+  const [pickedCritic, setCritic] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [overBudget, setOverBudget] = useState<{ req: JobRequest; message: string } | null>(null);
 
@@ -33,7 +36,9 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
     const entries = await Promise.all(list.map(async (s) => [s.id, await api.shots(projectId, s.id)] as const));
     setShots(Object.fromEntries(entries));
   }, [projectId]);
-  const loadAssets = useCallback(() => api.assets(projectId).then(setAssets), [projectId]);
+  const loadReviews = useCallback(() => api.reviews(projectId).then((list) => setReviews(Object.fromEntries(list.map((v) => [v.report.asset_id, v])))), [projectId]);
+  // Any asset change can put a review out of date, so the two load together.
+  const loadAssets = useCallback(() => Promise.all([api.assets(projectId).then(setAssets), loadReviews()]), [projectId, loadReviews]);
   const loadLint = useCallback(() => api.lint(projectId).then(setIssues), [projectId]);
   const loadBible = useCallback(() => api.bible(projectId).then(setBible), [projectId]);
   const refreshShots = useCallback(() => {
@@ -103,6 +108,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             loadLint();
             loadBible();
           }
+          if (job.kind === "qa.review" || job.kind === "keyframes.refine") loadReviews();
           if (job.kind === "dialogue.generate") {
             loadScenes(); // shots are retimed to the reading
             loadLint();
@@ -130,7 +136,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
       clearTimeout(retry);
       source.close();
     };
-  }, [projectId, loadAssets, loadCosts, loadScenes, loadLint, loadBible]);
+  }, [projectId, loadAssets, loadReviews, loadCosts, loadScenes, loadLint, loadBible]);
 
   async function submit(req: JobRequest) {
     setError(null);
@@ -155,6 +161,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
 
   if (!project) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>;
 
+  const critic = pickedCritic ?? project.provider_overrides.qa ?? settings?.stage_defaults.qa ?? "measured";
   const budgetPct = costs?.budget_usd ? Math.min(100, ((costs.spent_usd + costs.reserved_usd) / costs.budget_usd) * 100) : 0;
 
   return (
@@ -229,6 +236,10 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             onSubmit={submit}
             providers={providers}
             onAssetsChanged={loadAssets}
+            reviews={reviews}
+            critic={critic}
+            onCritic={setCritic}
+            onReviewed={loadReviews}
           />
           <LookDevPanel
             key={project.id}
@@ -253,6 +264,18 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
         <aside className="col-side">
           <LintPanel issues={issues} scenes={scenes} shots={shots} onSelectShot={setSelectedShot} />
           <BlockoutPanel projectId={projectId} status={blender} shots={shots} assets={assets} onSubmit={submit} onChanged={loadAssets} onError={setError} />
+          <QAPanel
+            projectId={projectId}
+            scenes={scenes}
+            shots={shots}
+            assets={assets}
+            reviews={reviews}
+            providers={providers}
+            critic={critic}
+            onCritic={setCritic}
+            onSubmit={submit}
+            onSelectShot={setSelectedShot}
+          />
           <BiblePanel projectId={projectId} entries={bible} onChanged={loadBible} onError={setError} />
           <section className="card">
             <h2>Test the pipeline</h2>

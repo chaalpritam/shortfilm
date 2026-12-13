@@ -4,6 +4,7 @@ import { api, Asset, Issue, JobRequest, label, ProviderInfo, Scene, Shot } from 
 import BlockoutView from "./BlockoutView";
 import KeyframesView from "./KeyframesView";
 import StoryboardView from "./StoryboardView";
+import { Reviews } from "./review";
 import ShotEditor from "./ShotEditor";
 
 interface Props {
@@ -20,6 +21,10 @@ interface Props {
   providers: ProviderInfo[];
   onAssetsChanged: () => void;
   onSubmit: (req: JobRequest) => void;
+  reviews: Reviews;
+  critic: string;
+  onCritic: (id: string) => void;
+  onReviewed: () => void;
 }
 
 const SIZE_SHORT: Record<string, string> = {
@@ -27,7 +32,7 @@ const SIZE_SHORT: Record<string, string> = {
   close: "CU", extreme_close: "ECU", insert: "INS", over_the_shoulder: "OTS", two_shot: "2S",
 };
 
-export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError, assets, blender, onSubmit, providers, onAssetsChanged }: Props) {
+export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError, assets, blender, onSubmit, providers, onAssetsChanged, reviews, critic, onCritic, onReviewed }: Props) {
   const [openScript, setOpenScript] = useState<string | null>(null);
   const [openAnimatic, setOpenAnimatic] = useState<string | null>(null);
   const blockoutOf = (shotId: string) => assets.find((a) => a.shot_id === shotId && a.kind === "blockout_video" && a.is_active);
@@ -186,6 +191,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                           </td>
                           <td>
                             <IssueBadge issues={shotIssues} />
+                            <RemakeTag shotId={shot.id} assets={assets} reviews={reviews} />
                           </td>
                         </tr>,
                         selected && (
@@ -210,6 +216,10 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                                 onSubmit={onSubmit}
                                 onChanged={onAssetsChanged}
                                 onError={onError}
+                                reviews={reviews}
+                                critic={critic}
+                                onCritic={onCritic}
+                                onReviewed={onReviewed}
                               />
                               <ShotEditor
                                 projectId={projectId}
@@ -256,6 +266,12 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
 function BlockoutDot({ asset }: { asset: Asset | undefined }) {
   if (!asset) return <span className="dot none" title="No blockout yet" />;
   return <span className={`dot ${asset.stale ? "stale" : "fresh"}`} title={asset.stale ? "Blockout out of date" : "Blockout up to date"} />;
+}
+
+// Flags a shot whose picked keyframe or take failed its quality check.
+function RemakeTag({ shotId, assets, reviews }: { shotId: string; assets: Asset[]; reviews: Reviews }) {
+  const failed = assets.some((a) => a.shot_id === shotId && a.is_active && !a.stale && reviews[a.id]?.verdict === "fail" && !reviews[a.id].outdated);
+  return failed ? <span className="tag bad">remake</span> : null;
 }
 
 function IssueBadge({ issues }: { issues: Issue[] }) {
