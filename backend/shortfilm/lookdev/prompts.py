@@ -13,9 +13,9 @@ import subprocess
 import tempfile
 from fractions import Fraction
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StringConstraints
 from sqlmodel import Session, select
 
 from shortfilm.assets import create_asset
@@ -52,6 +52,8 @@ class Target(BaseModel):
     view: str | None = None  # character / location view
     shot_id: str | None = None  # keyframe
     frame: str = "first"  # keyframe: first or last
+    # Keyframe: what a review said the next attempt must show (see shortfilm.qa).
+    corrections: list[Annotated[str, StringConstraints(max_length=400)]] = Field([], max_length=8)
 
 
 class Ref(BaseModel):
@@ -72,6 +74,7 @@ class PromptPack(BaseModel):
     negative: str
     midjourney: str
     refs: list[Ref] = []
+    people: list[str] = []  # characters in frame (keyframes)
     hints: list[str] = []  # what would make this better, e.g. "No sheet for MAYA yet"
 
 
@@ -362,6 +365,9 @@ def _keyframe_pack(session: Session, storage: Storage | None, project: Project, 
         f"Cinematic film still, {camera}",
         spec.description,
         f"In frame: {'; '.join(who)}" if who else "",
+        f"Must show: {'; '.join(c.strip().rstrip('.') for c in t.corrections)}"
+        if t.corrections
+        else "",
         f"Staging: {'; '.join(staging)}" if staging else "",
         "; ".join(looks),
         f"Setting: {setting}" if setting else "",
@@ -406,6 +412,7 @@ def _keyframe_pack(session: Session, storage: Storage | None, project: Project, 
         target=t, title=f"Shot {label} · {t.frame} frame", kind=AssetKind.keyframe, slot=t.frame,
         scene_id=shot.scene_id, shot_id=shot.id, prompt=prompt, negative=negative,
         midjourney=_midjourney(prompt, negative, project.aspect_ratio), refs=refs, hints=hints,
+        people=people,
     )  # fmt: skip
 
 
@@ -425,6 +432,16 @@ def build_pack(
 # ---------- the blockout frame as a composition reference ----------
 
 
+def extract_frame(source: Path, out: Path, frame: str = "first") -> bool:
+    """Save a clip's first or last frame as a picture."""
+    seek = ["-sseof", "-0.05"] if frame == "last" else ["-ss", "0"]
+    proc = subprocess.run(
+        ["ffmpeg", "-v", "error", "-y", *seek, "-i", str(source), "-frames:v", "1", str(out)],
+        capture_output=True, check=False,
+    )  # fmt: skip
+    return proc.returncode == 0 and out.exists()
+
+
 def blockout_still(
     session: Session, storage: Storage, project_id: str, shot: Shot, frame: str = "first"
 ) -> Asset | None:
@@ -442,12 +459,8 @@ def blockout_still(
         return still
     source = storage.resolve(project_id, video.path)
     out = Path(tempfile.mkdtemp(prefix="shortfilm-still-")) / f"{slot}.png"
-    seek = ["-sseof", "-0.05"] if frame == "last" else ["-ss", "0"]
-    proc = subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", *seek, "-i", str(source), "-frames:v", "1", str(out)],
-        capture_output=True, check=False,
-    )  # fmt: skip
-    if proc.returncode != 0 or not out.exists():
+    if not extract_frame(source, out, frame):
+        shutil.rmtree(out.parent, ignore_errors=True)
         return None
     try:
         return create_asset(

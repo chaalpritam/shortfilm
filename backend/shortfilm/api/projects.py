@@ -27,6 +27,7 @@ from shortfilm.models import (
     CostEntry,
     Job,
     Project,
+    QAReport,
     QualityMode,
     Scene,
     Shot,
@@ -162,6 +163,7 @@ def delete_project(project_id: str, session: SessionDep, storage: StorageDep) ->
     asset_ids = select(Asset.id).where(Asset.project_id == project_id)
     session.exec(delete(AssetInput).where(AssetInput.asset_id.in_(asset_ids)))
     session.exec(delete(AssetInput).where(AssetInput.input_asset_id.in_(asset_ids)))
+    session.exec(delete(QAReport).where(QAReport.project_id == project_id))
     session.exec(delete(Asset).where(Asset.project_id == project_id))
     session.exec(delete(CostEntry).where(CostEntry.project_id == project_id))
     session.exec(delete(Job).where(Job.project_id == project_id))

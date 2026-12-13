@@ -173,6 +173,28 @@ class Job(SQLModel, table=True):
     finished_at: datetime | None = None
 
 
+class QAReport(SQLModel, table=True):
+    """One review of one picture or clip. Re-reviewing adds a row; the newest counts."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="project.id", index=True)
+    asset_id: str = Field(foreign_key="asset.id", index=True)
+    job_id: str | None = Field(default=None, foreign_key="job.id")
+    provider: str  # the critic
+    model: str | None = None
+    verdict: str  # pass | warn | fail
+    score: int
+    summary: str = ""
+    checks: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    # What it was compared with; the review is out of date once any of it changes.
+    compared_with: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    shot_spec_hash: str | None = None
+    cost_usd: float = 0.0
+    # The user's own call, which beats the verdict: "accepted" or "rejected".
+    decision: str | None = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class CostEntry(SQLModel, table=True):
     """One billable call to a provider. Project spend is the sum of these."""
 

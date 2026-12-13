@@ -19,7 +19,7 @@ from typing import Any
 
 from sqlmodel import Session, func, select
 
-from shortfilm.models import Asset, AssetInput, AssetKind, Scene, Shot
+from shortfilm.models import Asset, AssetInput, AssetKind, QAReport, Scene, Shot
 from shortfilm.storage import ProjectStorage, safe_filename
 
 
@@ -163,7 +163,9 @@ def delete_asset(session: Session, storage: ProjectStorage, asset: Asset) -> Non
         raise AssetError("scenes were imported from this script; re-import another version first")
     for edge in session.exec(select(AssetInput).where(AssetInput.asset_id == asset.id)):
         session.delete(edge)
-    session.flush()  # edges must go before the asset row (FK)
+    for report in session.exec(select(QAReport).where(QAReport.asset_id == asset.id)):
+        session.delete(report)
+    session.flush()  # edges and reviews must go before the asset row (FK)
     if asset.path:
         storage.resolve(asset.project_id, asset.path).unlink(missing_ok=True)
     was_active = asset.is_active

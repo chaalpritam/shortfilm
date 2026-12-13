@@ -187,7 +187,11 @@ async def generate_lookdev(ctx: JobContext, params: dict) -> dict:
         project,
         session,
         Stage.keyframes,
-        len(keyframe_targets(session, params.get("scene_id"), None, project.id, params)),
+        len(
+            keyframe_targets(
+                session, params.get("scene_id"), params.get("shot_id"), project.id, params
+            )
+        ),
     ),
     stage=Stage.keyframes,
 )
