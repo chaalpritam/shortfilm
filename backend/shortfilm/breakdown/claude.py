@@ -8,26 +8,20 @@ it on its default fallback model inside the same call.
 Credentials: ``ANTHROPIC_API_KEY`` saved in Settings, or the environment / ``ant auth login``.
 """
 
-import anthropic
-
 from shortfilm.breakdown.base import BreakdownProvider, BreakdownRequest, BreakdownResult
 from shortfilm.breakdown.spec import SceneBreakdown
 from shortfilm.models import Stage
 from shortfilm.providers.base import ProviderError, ProviderInfo, ProviderType
+from shortfilm.providers.claude_api import (
+    FALLBACK_BETA,
+    MODEL,
+    PRICES,
+    api_errors,
+    cost_usd,
+    default_client,
+)
 
-MODEL = "claude-opus-5-5"
 MAX_TOKENS = 64000  # streamed, so no HTTP timeout concerns
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
-
-# USD per million tokens: (input, output). Cache reads 5%, 5-minute cache writes 125% of input.
-PRICES = {
-    "claude-opus-5-5": (4.0, 20.0),
-    "claude-opus-5": (5.0, 25.0),
-    "claude-opus-4-8": (5.0, 25.0),
-    "claude-sonnet-5-5": (2.0, 10.0),
-    "claude-sonnet-5": (2.0, 10.0),
-    "claude-fable-5-2": (8.0, 40.0),
-}
 
 INSTRUCTIONS = """\
 You are a film director and script supervisor preparing a short film for production. The
@@ -101,18 +95,6 @@ def _user_text(req: BreakdownRequest) -> str:
     return "\n\n".join(parts)
 
 
-def cost_usd(model: str, usage) -> float:
-    price_in, price_out = PRICES.get(model, PRICES[MODEL])
-    cached_read = getattr(usage, "cache_read_input_tokens", 0) or 0
-    cached_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
-    return (
-        usage.input_tokens * price_in
-        + cached_read * price_in * 0.05
-        + cached_write * price_in * 1.25
-        + usage.output_tokens * price_out
-    ) / 1_000_000
-
-
 class ClaudeBreakdownProvider(BreakdownProvider):
     info = ProviderInfo(
         id="claude",
@@ -125,12 +107,8 @@ class ClaudeBreakdownProvider(BreakdownProvider):
     )
 
     def __init__(self, client_factory=None, model: str = MODEL):
-        self._client_factory = client_factory or self._default_client
+        self._client_factory = client_factory or default_client
         self.model = model
-
-    @staticmethod
-    def _default_client(api_key: str | None) -> anthropic.AsyncAnthropic:
-        return anthropic.AsyncAnthropic(api_key=api_key) if api_key else anthropic.AsyncAnthropic()
 
     def estimate(self, requests: list[BreakdownRequest]) -> float:
         price_in, price_out = PRICES[self.model]
@@ -145,7 +123,7 @@ class ClaudeBreakdownProvider(BreakdownProvider):
 
     async def breakdown_scene(self, req: BreakdownRequest, ctx, secrets) -> BreakdownResult:
         client = self._client_factory(secrets.get("ANTHROPIC_API_KEY"))
-        try:
+        with api_errors():
             async with client.beta.messages.stream(
                 model=self.model,
                 max_tokens=MAX_TOKENS,
@@ -160,27 +138,6 @@ class ClaudeBreakdownProvider(BreakdownProvider):
                 fallbacks="default",
             ) as stream:
                 message = await stream.get_final_message()
-        except anthropic.AuthenticationError as exc:
-            raise ProviderError(
-                "Anthropic rejected the credentials: add ANTHROPIC_API_KEY in Settings "
-                "or run `ant auth login`"
-            ) from exc
-        except anthropic.PermissionDeniedError as exc:
-            raise ProviderError(f"Anthropic API key lacks permission: {exc.message}") from exc
-        except anthropic.RateLimitError as exc:
-            raise ProviderError("Anthropic rate limit hit after retries; try again later") from exc
-        except anthropic.BadRequestError as exc:
-            raise ProviderError(f"Anthropic rejected the request: {exc.message}") from exc
-        except anthropic.APIStatusError as exc:
-            raise ProviderError(f"Anthropic API error {exc.status_code}: {exc.message}") from exc
-        except anthropic.APIConnectionError as exc:
-            raise ProviderError("Could not reach the Anthropic API (network)") from exc
-        except anthropic.AnthropicError as exc:
-            # e.g. no credentials found at all
-            raise ProviderError(
-                f"Anthropic client error: {exc}. Add ANTHROPIC_API_KEY in Settings "
-                "or run `ant auth login`."
-            ) from exc
 
         served_by = getattr(message, "model", None) or self.model
         spent = cost_usd(served_by, message.usage)

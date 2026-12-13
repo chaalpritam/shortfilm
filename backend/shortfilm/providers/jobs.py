@@ -122,7 +122,8 @@ def _has_active(ctx: JobContext, kind: AssetKind, slot: str, scene_id, shot_id) 
 
 def _secrets_for(ctx: JobContext, provider) -> dict[str, str]:
     store = ctx.secrets
-    secrets = store.resolved(set(provider.info.secrets)) if store else {}
+    names = {*provider.info.secrets, *provider.info.optional_secrets}
+    secrets = store.resolved(names) if store else {}
     if missing := provider.missing_secrets(secrets):
         raise ProviderError(f"Missing API key(s): {', '.join(missing)}")
     return secrets
