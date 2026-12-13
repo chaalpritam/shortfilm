@@ -112,6 +112,15 @@ headlights, candle, flashlight, backlight).
   GPT-image, Ideogram.
 - User: provider per shot, variant count, pick hero, inpaint/edit, regenerate.
 
+**Status: done, except real image APIs** (branch `phase-3`, on `phase-1-5`). The user has
+no Gemini key, so Midjourney by hand is the main route: each look frame, sheet, location
+view and keyframe has a ready prompt (with `--ar`, `--style raw` and `--no`) and its
+reference images, labelled with how to attach them; the result is uploaded back with its
+lineage. Keyframes use the blockout frame for composition, the sheets of the people in
+frame, the location's establishing view and a look frame for style, and go out of date when
+any of them changes. Nano Banana and FLUX adapters are still to build: they need a key to
+test against. Inpaint/edit is not built.
+
 ## Phase 3.5 — Auto-QA critic (reused in Phase 4)
 - Vision model scores each frame/clip: identity match vs. kit, continuity correctness,
   **composition match vs. blockout** (depth/silhouette IoU), artifacts (hands, faces,

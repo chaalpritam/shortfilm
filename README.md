@@ -4,7 +4,7 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio) and 2 (Blender blockout) are done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio), 2 (Blender blockout) and 3 (look development & keyframes, by hand or with any connected image model) are done.**
 
 ## Requirements
 
@@ -70,6 +70,24 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
   add, duplicate, reorder, delete; lock a scene to freeze it.
 - **Bible**: characters, locations and props, seeded from the script and filled in by the
   breakdown. Edits you make are kept on re-import.
+
+## What Phase 3 adds
+
+- **Look bible**: style, palette, contrast, film stock, grain, lens character, era,
+  references and things to avoid. It is written into every image prompt.
+- **Kits** that keep the film consistent: three look frames; a turnaround sheet and a face
+  for each character; establishing and reverse views for each location.
+- **Keyframes** per shot: a first frame, plus a last frame when the camera moves. The prompt
+  comes from the shot (framing, lens, angle, action, who is in frame and where, eyelines,
+  wardrobe, props, lighting, mood) and the look bible. References: the blockout frame for
+  composition, the character sheets, the location and a look frame.
+- **Midjourney by hand** (no API key needed): every image has a "Prompt for Midjourney"
+  button. Copy the prompt, download the references (each says how to attach it), and upload
+  the result. It is saved as a new version, with the references it was made from.
+- Several variants per image; click one to make it the hero. Keyframes go out of date when
+  their blockout, a character sheet, the location or the look frame changes.
+- Connected image models (Nano Banana, FLUX) plug into the same buttons once a key is
+  added; the offline mock provider makes placeholders for testing.
 
 ## What Phase 1.5 adds
 
