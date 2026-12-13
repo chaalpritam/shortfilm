@@ -2,7 +2,6 @@
 
 from PIL import Image, ImageDraw
 
-from shortfilm.models import QualityMode
 from shortfilm.qa import measure
 from shortfilm.qa.report import check, corrections, overall
 
@@ -43,7 +42,7 @@ def save(tmp_path, img, name="a.png"):
 
 
 def technical(*paths, **kw):
-    return measure.technical(list(paths), "16:9", QualityMode.draft, **kw)
+    return measure.technical(list(paths), "16:9", (W, H), **kw)
 
 
 def test_technical(tmp_path):

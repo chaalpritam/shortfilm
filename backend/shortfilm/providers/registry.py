@@ -50,6 +50,12 @@ def _register_builtin_breakdown() -> None:
     register_adapter(SketchStoryboardProvider())
     register_adapter(MacSayProvider())
 
+    from shortfilm.qa.claude import ClaudeCritic
+    from shortfilm.qa.critic import MeasuredCritic
+
+    register_adapter(MeasuredCritic())
+    register_adapter(ClaudeCritic())
+
 
 MANUAL = ProviderInfo(
     id="manual",

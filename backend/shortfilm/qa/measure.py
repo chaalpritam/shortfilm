@@ -17,7 +17,6 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
 
-from shortfilm.providers.jobs import frame_size
 from shortfilm.qa.report import Check, check
 
 GRID = 192  # long side of the thumbnails compared
@@ -59,7 +58,9 @@ def _edges(img: Image.Image) -> Image.Image:
     return inner
 
 
-def technical(paths: list[Path], aspect_ratio: str, quality, clip: Clip | None = None) -> Check:
+def technical(
+    paths: list[Path], aspect_ratio: str, wanted: tuple[int, int], clip: Clip | None = None
+) -> Check:
     """Readable, big enough, the right shape, exposed, and not blank."""
     try:
         images = [open_image(p) for p in paths]
@@ -70,7 +71,7 @@ def technical(paths: list[Path], aspect_ratio: str, quality, clip: Clip | None =
     img = images[0]
     problems: list[tuple[int, str, str]] = []  # (score cap, problem, fix)
 
-    want_w, want_h = frame_size(aspect_ratio, quality)
+    want_w, want_h = wanted
     if max(img.size) < 0.75 * max(want_w, want_h):
         problems.append((60, (f"Only {img.width}×{img.height}; this project works at "
                              f"{want_w}×{want_h}. Upscale it before use."), ""))  # fmt: skip
