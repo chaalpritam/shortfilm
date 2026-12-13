@@ -81,6 +81,8 @@ class Project(SQLModel, table=True):
     budget_usd: float | None = None  # None = no limit
     # Stage name → provider id, overriding the global defaults for this project.
     provider_overrides: dict[str, str] = Field(default_factory=dict, sa_column=Column(JSON))
+    # The look bible (see shortfilm.lookdev.look.Look): style, palette, film stock, lens…
+    look: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

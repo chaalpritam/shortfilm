@@ -18,6 +18,7 @@ from shortfilm.api.settings import validate_stage_choices
 from shortfilm.assets import recompute_stale
 from shortfilm.breakdown.lint import Issue, lint_across_scenes, lint_scene
 from shortfilm.costs import CostSummary, summarize
+from shortfilm.lookdev.look import Look
 from shortfilm.models import (
     ACTIVE_JOB_STATUSES,
     Asset,
@@ -55,6 +56,7 @@ class ProjectUpdate(BaseModel):
     quality_mode: QualityMode | None = None
     budget_usd: float | None = None
     provider_overrides: dict[str, str] | None = None
+    look: dict | None = None
 
 
 class SceneCreate(BaseModel):
@@ -135,6 +137,11 @@ def update_project(project_id: str, body: ProjectUpdate, session: SessionDep) ->
     project = project_or_404(session, project_id)
     if body.provider_overrides is not None:
         body.provider_overrides = validate_stage_choices(body.provider_overrides)
+    if body.look is not None:
+        try:
+            body.look = Look.model_validate(body.look).model_dump()
+        except ValueError as exc:
+            raise HTTPException(400, f"Look: {exc}") from exc
     _apply(project, body)
     project.updated_at = utcnow()
     session.add(project)
