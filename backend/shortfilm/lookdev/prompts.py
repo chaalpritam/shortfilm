@@ -270,6 +270,16 @@ def _location_pack(session: Session, project: Project, t: Target, look: Look) ->
     )  # fmt: skip
 
 
+POSE_WORDS = {"stand": "standing", "sit": "sitting", "walk": "walking", "reach": "reaching",
+              "lean": "leaning", "point": "pointing", "crouch": "crouching", "lie": "lying down"}  # fmt: skip
+
+
+def _pose_words(note: str) -> str:
+    """Blockout notes end in a pose name ("Maya frame centre, stand"): make it read as prose."""
+    head, _, last = note.rpartition(", ")
+    return f"{head}, {POSE_WORDS[last]}" if head and last in POSE_WORDS else note
+
+
 def _people_in_frame(
     session: Session, project_id: str, shot: Shot, spec: ShotSpec, known: set[str]
 ) -> list[str]:
@@ -329,10 +339,11 @@ def _keyframe_pack(session: Session, storage: Storage | None, project: Project, 
 
     blend = _active(session, project.id, AssetKind.blockout_scene, shot_id=shot.id)
     staging = (
-        [n for n in ((blend.meta or {}).get("notes") or [])[1:] if not n.lower().endswith(" light")]
+        [_pose_words(n) for n in ((blend.meta or {}).get("notes") or [])[1:]
+         if not n.lower().endswith(" light")]
         if blend
         else []
-    )
+    )  # fmt: skip
     looks = [
         f"{e.character.title()} looks {e.looks.replace('_', ' ')}"
         for e in spec.eyelines

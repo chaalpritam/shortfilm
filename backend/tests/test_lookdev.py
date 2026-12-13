@@ -189,6 +189,7 @@ def test_blockout_frame_is_the_composition(wc):  # noqa: F811
     comp = key["refs"][0]
     assert comp["role"] == "composition" and comp["mime_type"] == "image/png"
     assert "Staging: " in key["prompt"] and "Maya frame" in key["prompt"]
+    assert "Maya frame centre, standing" in key["prompt"]
     assert not any("blockout" in h for h in key["hints"])
     # The same still is reused until the blockout is re-rendered.
     assert (

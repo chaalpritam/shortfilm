@@ -142,6 +142,8 @@ def keyframe_targets(
             frames = ["first"]
             if with_last and (shot.spec or {}).get("camera_move") in MOVING:
                 frames.append("last")
+            if params.get("frames"):  # e.g. ["last"]: just that frame
+                frames = [f for f in frames if f in params["frames"]]
             for frame in frames:
                 if only_missing:
                     current = session.exec(select(Asset).where(
