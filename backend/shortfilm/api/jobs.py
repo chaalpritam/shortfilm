@@ -96,7 +96,10 @@ def _prepare(
             stage,
             body.params.get("provider") or providers.resolve(session, stage, project, shot),
         )
-    return project, scene, handler.estimate(body.params, project, session)
+    # Estimators only get params, so tell them which scene or shot the job is for.
+    scope = {"scene_id": body.scene_id, "shot_id": body.shot_id}
+    priced = {**{k: v for k, v in scope.items() if v}, **body.params}
+    return project, scene, handler.estimate(priced, project, session)
 
 
 def _check_provider(secrets: SecretStore, stage: Stage, provider_id: str | None) -> str:
