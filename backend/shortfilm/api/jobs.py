@@ -205,7 +205,9 @@ async def project_events(project_id: str, request: Request):
                     event = await asyncio.wait_for(queue.get(), timeout=15)
                     yield f"event: {event['type']}\ndata: {json.dumps(event)}\n\n"
                 except TimeoutError:
-                    yield ": keep-alive\n\n"
+                    # A named event (not a comment), so clients can tell a live stream from
+                    # one a proxy left hanging after the backend went away.
+                    yield "event: ping\ndata: {}\n\n"
         finally:
             bus.unsubscribe(queue)
 

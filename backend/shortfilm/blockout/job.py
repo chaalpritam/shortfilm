@@ -20,6 +20,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from shortfilm.assets import shot_spec_hash
 from shortfilm.blockout.layout import (
     SceneInfo,
     ShotLayout,
@@ -242,14 +243,14 @@ async def render_blockouts(ctx: JobContext, params: dict) -> dict:
                 if only_missing and wanted is None and current and not current.stale:
                     skipped += 1
                     continue
-                work.append((shot, layout))
+                work.append((shot, layout, shot_spec_hash(shot)))
         samples = samples_for(project)
     if not work:
         ctx.progress(1.0, "Every shot already has an up-to-date blockout")
         return {"rendered": 0, "skipped": skipped}
 
     asset_ids: list[str] = []
-    for n, (shot, layout) in enumerate(work):
+    for n, (shot, layout, planned) in enumerate(work):
         base, span = n / len(work), 1 / len(work)
         label = layout.label
 
@@ -274,7 +275,8 @@ async def render_blockouts(ctx: JobContext, params: dict) -> dict:
             AssetKind.blockout_scene, blend_file, scene_id=shot.scene_id, shot_id=shot.id,
             mime_type="application/x-blender", provider="blender", model=model,
             params={"passes": passes, "samples": samples, "layout_version": layout.version},
-            meta={"notes": layout.notes, "set": layout.set_name, "layout": layout.model_dump()},
+            meta={"notes": layout.notes, "set": layout.set_name, "layout": layout.model_dump(),
+                  "shot_spec_hash": planned},
         )  # fmt: skip
         asset_ids += [blend.id] + await asyncio.to_thread(
             _save_outputs, ctx, shot, render_dir, passes, blend, layout.notes, layout.fps, model

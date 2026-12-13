@@ -58,6 +58,7 @@ def test_voices_cast_and_bible_override(wc):  # noqa: F811
     scene, shots = first_scene_shots(wc, pid)
     talking = next(s for s in shots if s["spec"]["dialogue"])
     before = talking["duration_s"]
+    submit(wc, pid, "storyboard.generate", scene_id=scene["id"], params={"provider": "mock-image"})
     done = submit(wc, pid, "dialogue.generate", scene_id=scene["id"], params={})
     with_lines = [s for s in shots if s["spec"]["dialogue"]]
     assert done["result"]["shots"] == len(with_lines)
@@ -79,6 +80,11 @@ def test_voices_cast_and_bible_override(wc):  # noqa: F811
     assert shot["duration_s"] == pytest.approx(mine["meta"]["audio_s"] + 0.8, abs=0.1)
     if abs(shot["duration_s"] - before) >= 0.15:
         assert mine["meta"]["retimed_from_s"] == before
+    # A retimed shot's board was drawn for the old length, so it is out of date.
+    retimed = {a["shot_id"] for a in audio if "retimed_from_s" in a["meta"]}
+    assert retimed
+    for board in assets(wc, pid, kind="storyboard"):
+        assert board["stale"] == (board["shot_id"] in retimed)
 
     # Nothing changed, so a second pass reads nothing.
     again = submit(wc, pid, "dialogue.generate", scene_id=scene["id"], params={})

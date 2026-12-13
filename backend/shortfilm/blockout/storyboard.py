@@ -13,6 +13,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from shortfilm.assets import shot_spec_hash
 from shortfilm.blockout.job import _active, _scenes, _shots, _spec, render_size, scene_layouts
 from shortfilm.blockout.passes import _ffmpeg
 from shortfilm.blockout.runner import run_blender
@@ -169,14 +170,21 @@ async def generate_storyboards(ctx: JobContext, params: dict) -> dict:
             for shot in shots:
                 spec = _spec(shot)
                 plans.append(
-                    (scene, shot, spec, by_id.get(shot.id), shot_prompt(spec, scene, bible))
+                    (
+                        scene,
+                        shot,
+                        spec,
+                        by_id.get(shot.id),
+                        shot_prompt(spec, scene, bible),
+                        shot_spec_hash(shot),
+                    )
                 )
     if not plans:
         ctx.progress(1.0, "Every shot already has an up-to-date board")
         return {"boards": 0}
 
     ids = []
-    for n, (scene, shot, spec, layout, prompt) in enumerate(plans):
+    for n, (scene, shot, spec, layout, prompt, planned) in enumerate(plans):
         label = f"{scene.index + 1}.{shot.index + 1}"
         ctx.progress(n / len(plans), f"Drawing board {label}")
         common = {
@@ -198,7 +206,7 @@ async def generate_storyboards(ctx: JobContext, params: dict) -> dict:
             board = await asyncio.to_thread(compose_sketch, beauty, normal, folder / "board.jpg",
                                             top, body, folder)  # fmt: skip
             asset = ctx.add_asset(AssetKind.storyboard, board, mime_type="image/jpeg",
-                                  model="Blender sketch", meta={"caption": [top, body]}, **common)  # fmt: skip
+                                  model="Blender sketch", meta={"caption": [top, body], "shot_spec_hash": planned}, **common)  # fmt: skip
         elif isinstance(provider, ImageProvider):
             w, h = render_size(project)
             req = ImageRequest(prompt=f"Storyboard frame, rough pencil sketch, black and white. {prompt}",
@@ -211,7 +219,7 @@ async def generate_storyboards(ctx: JobContext, params: dict) -> dict:
                     )
             f = files[0]
             asset = ctx.add_asset(AssetKind.storyboard, f.path, mime_type=f.mime_type, model=f.model,
-                                  seed=f.seed, cost_usd=f.cost_usd, **common)  # fmt: skip
+                                  seed=f.seed, cost_usd=f.cost_usd, meta={"shot_spec_hash": planned}, **common)  # fmt: skip
         else:
             raise ProviderError(f"{provider.info.name} cannot draw storyboards")
         ids.append(asset.id)

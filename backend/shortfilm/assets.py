@@ -96,7 +96,9 @@ def create_asset(
         )
     ).one()
     asset.version = (current_max or 0) + 1
-    if shot:
+    if shot and "shot_spec_hash" not in asset.meta:
+        # Jobs pass the hash of the spec they planned from, so a shot edited mid-job still
+        # leaves the result stale; otherwise the shot as it is now.
         asset.meta = {**asset.meta, "shot_spec_hash": shot_spec_hash(shot)}
 
     if source_file is not None:
