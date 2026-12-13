@@ -56,24 +56,77 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
 
   // Live updates from the backend.
   useEffect(() => {
-    const source = new EventSource(api.eventsUrl(projectId));
-    source.addEventListener("job", (e) => {
-      const job: Job = JSON.parse((e as MessageEvent).data).job;
-      setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
-      if (job.status !== "queued" && job.status !== "running") {
-        loadCosts();
-        if (job.kind === "script.breakdown") {
+    let source: EventSource;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
+    let opened = false;
+    let lastSeen = Date.now();
+    const connect = () => {
+      lastSeen = Date.now();
+      source = new EventSource(api.eventsUrl(projectId));
+      source.addEventListener("ping", () => (lastSeen = Date.now()));
+      // After a dropped connection, catch up on whatever happened while we were away.
+      source.addEventListener("open", () => {
+        lastSeen = Date.now();
+        delay = 1000;
+        if (opened) {
           loadScenes();
+          loadAssets();
+          loadCosts();
           loadLint();
           loadBible();
+          api.jobs(projectId).then(setJobs).catch(() => {});
         }
+        opened = true;
+      });
+      // The browser retries by itself, except after an error response (e.g. the backend
+      // restarting behind the dev proxy): then it gives up, so reconnect with backoff.
+      source.addEventListener("error", () => {
+        if (source.readyState !== EventSource.CLOSED) return;
+        retry = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 15000);
+      });
+      listen(source);
+    };
+    const listen = (source: EventSource) => {
+      source.addEventListener("job", (e) => {
+        lastSeen = Date.now();
+        const job: Job = JSON.parse((e as MessageEvent).data).job;
+        setJobs((prev) => [job, ...prev.filter((j) => j.id !== job.id)].sort((a, b) => b.created_at.localeCompare(a.created_at)));
+        if (job.status !== "queued" && job.status !== "running") {
+          loadCosts();
+          if (job.kind === "script.breakdown") {
+            loadScenes();
+            loadLint();
+            loadBible();
+          }
+          if (job.kind === "dialogue.generate") {
+            loadScenes(); // shots are retimed to the reading
+            loadLint();
+          }
+        }
+      });
+      source.addEventListener("asset", () => {
+        lastSeen = Date.now();
+        loadAssets();
+        loadCosts();
+      });
+    };
+    connect();
+    // The server pings every 15s. Silence means a dead stream the browser hasn't noticed
+    // (a proxy can keep it open after the backend restarts), so start a fresh one.
+    const watchdog = setInterval(() => {
+      if (Date.now() - lastSeen > 40000 && source.readyState !== EventSource.CLOSED) {
+        source.close();
+        clearTimeout(retry);
+        connect();
       }
-    });
-    source.addEventListener("asset", () => {
-      loadAssets();
-      loadCosts();
-    });
-    return () => source.close();
+    }, 10000);
+    return () => {
+      clearInterval(watchdog);
+      clearTimeout(retry);
+      source.close();
+    };
   }, [projectId, loadAssets, loadCosts, loadScenes, loadLint, loadBible]);
 
   async function submit(req: JobRequest) {
@@ -183,7 +236,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
         </div>
         <aside className="col-side">
           <LintPanel issues={issues} scenes={scenes} shots={shots} onSelectShot={setSelectedShot} />
-          <BlockoutPanel projectId={projectId} status={blender} shots={shots} assets={assets} onSubmit={submit} />
+          <BlockoutPanel projectId={projectId} status={blender} shots={shots} assets={assets} onSubmit={submit} onChanged={loadAssets} onError={setError} />
           <BiblePanel projectId={projectId} entries={bible} onChanged={loadBible} onError={setError} />
           <section className="card">
             <h2>Test the pipeline</h2>

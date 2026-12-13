@@ -181,6 +181,12 @@ export interface BlenderStatus {
   problem: string | null;
 }
 
+export interface VoiceList {
+  provider: string;
+  problem: string | null;
+  voices: { id: string; name: string; locale: string }[];
+}
+
 export interface SecretStatus {
   name: string;
   configured: boolean;
@@ -268,6 +274,7 @@ export const api = {
   assetUrl: (pid: string, aid: string) => `${P(pid)}/assets/${aid}/file`,
   blenderStatus: () => request<BlenderStatus>("GET", "/api/settings/blender"),
   openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
+  voices: () => request<VoiceList>("GET", "/api/settings/voices"),
 
   jobs: (pid: string) => get<Job[]>(`${P(pid)}/jobs`),
   submitJob: (pid: string, b: JobRequest) => post<Job>(`${P(pid)}/jobs`, b),

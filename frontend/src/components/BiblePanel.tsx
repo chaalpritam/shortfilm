@@ -1,6 +1,6 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
-import { api, BibleEntry } from "../api";
+import { api, BibleEntry, VoiceList } from "../api";
 
 interface Props {
   projectId: string;
@@ -54,6 +54,7 @@ export default function BiblePanel({ projectId, entries, onChanged, onError }: P
                       <strong>{e.name}</strong>
                       {e.description ? <span className="small"> {e.description}</span> : <span className="muted small"> add a description</span>}
                       {typeof e.attributes.wardrobe === "string" && e.attributes.wardrobe && <div className="muted small">Wardrobe: {e.attributes.wardrobe}</div>}
+                      {typeof e.attributes.voice === "string" && e.attributes.voice && <div className="muted small">Voice: {e.attributes.voice}</div>}
                     </button>
                   </li>
                 ),
@@ -80,6 +81,12 @@ export default function BiblePanel({ projectId, entries, onChanged, onError }: P
 function BibleForm({ entry, onSave, onCancel, onDelete }: { entry: BibleEntry; onSave: (p: Partial<BibleEntry>) => void; onCancel: () => void; onDelete: () => void }) {
   const [description, setDescription] = useState(entry.description);
   const [wardrobe, setWardrobe] = useState(String(entry.attributes.wardrobe ?? ""));
+  const [voice, setVoice] = useState(String(entry.attributes.voice ?? ""));
+  const [voices, setVoices] = useState<VoiceList["voices"]>([]);
+  useEffect(() => {
+    if (entry.kind !== "character") return;
+    api.voices().then((v) => setVoices(v.voices)).catch(() => setVoices([]));
+  }, [entry.kind]);
   return (
     <li className="bible-form">
       <strong>{entry.name}</strong>
@@ -93,8 +100,21 @@ function BibleForm({ entry, onSave, onCancel, onDelete }: { entry: BibleEntry; o
           <input value={wardrobe} onChange={(e) => setWardrobe(e.target.value)} />
         </label>
       )}
+      {entry.kind === "character" && voices.length > 0 && (
+        <label>
+          Scratch voice
+          <select value={voice} onChange={(e) => setVoice(e.target.value)}>
+            <option value="">Cast automatically</option>
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({v.locale.replace("_", "-")})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="editor-actions">
-        <button className="primary small" onClick={() => onSave({ description, attributes: { ...entry.attributes, wardrobe: wardrobe || undefined } })}>
+        <button className="primary small" onClick={() => onSave({ description, attributes: { ...entry.attributes, wardrobe: wardrobe || undefined, voice: voice || undefined } })}>
           Save
         </button>
         <button className="small" onClick={onCancel}>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api, Asset, Issue, JobRequest, label, Scene, Shot } from "../api";
 import BlockoutView from "./BlockoutView";
+import StoryboardView from "./StoryboardView";
 import ShotEditor from "./ShotEditor";
 
 interface Props {
@@ -61,7 +62,10 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
           const sceneIssues = issues.filter((i) => i.scene_id === scene.id);
           const total = list.reduce((t, s) => t + s.duration_s, 0);
           const blocked = list.filter((s) => blockoutOf(s.id)).length;
-          const animatic = assets.find((a) => a.kind === "animatic" && a.slot === "blockout" && a.scene_id === scene.id && a.is_active);
+          const boarded = list.filter((s) => assets.some((a) => a.shot_id === s.id && a.kind === "storyboard" && a.is_active)).length;
+          const talking = list.filter((s) => (s.spec.dialogue?.length ?? 0) > 0);
+          const read = talking.filter((s) => assets.some((a) => a.shot_id === s.id && a.kind === "dialogue_audio" && a.is_active)).length;
+          const animatic = assets.find((a) => a.kind === "animatic" && a.slot === "main" && a.scene_id === scene.id && a.is_active);
           return (
             <li key={scene.id} className="scene-block">
               <div className="scene-head">
@@ -74,13 +78,32 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                   {scene.synopsis && <div className="muted small">{scene.synopsis}</div>}
                   <div className="muted small">
                     {list.length} shots · {total.toFixed(1)}s{scene.characters?.length ? ` · ${scene.characters.join(", ")}` : ""}
-                    {list.length > 0 && ` · blockout ${blocked}/${list.length}`}
+                    {list.length > 0 && ` · boards ${boarded}/${list.length} · blockout ${blocked}/${list.length}`}
+                    {talking.length > 0 && ` · lines read ${read}/${talking.length}`}
                   </div>
                 </div>
                 <span className="scene-actions">
                   {scene.elements?.length > 0 && (
                     <button className="small" onClick={() => setOpenScript(openScript === scene.id ? null : scene.id)}>
                       {openScript === scene.id ? "Hide script" : "Script"}
+                    </button>
+                  )}
+                  {list.length > 0 && (
+                    <button
+                      className="small"
+                      title="Draw a storyboard for each shot that has none or is out of date"
+                      onClick={() => onSubmit({ kind: "storyboard.generate", scene_id: scene.id, params: {} })}
+                    >
+                      Boards
+                    </button>
+                  )}
+                  {talking.length > 0 && (
+                    <button
+                      className="small"
+                      title="Read the dialogue in scratch voices and time the shots to it"
+                      onClick={() => onSubmit({ kind: "dialogue.generate", scene_id: scene.id, params: {} })}
+                    >
+                      Read lines
                     </button>
                   )}
                   {list.length > 0 && (
@@ -93,13 +116,13 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                       Blockout
                     </button>
                   )}
-                  {blocked > 0 && (
+                  {list.length > 0 && (
                     <button
                       className="small"
-                      title="Cut this scene's blockout clips together in order"
+                      title="Cut the scene together: blockout or board per shot, with the scratch dialogue"
                       onClick={() => {
                         if (animatic && openAnimatic !== scene.id) setOpenAnimatic(scene.id);
-                        else onSubmit({ kind: "blockout.animatic", scene_id: scene.id, params: {} });
+                        else onSubmit({ kind: "animatic.cut", scene_id: scene.id, params: {} });
                       }}
                     >
                       {animatic && openAnimatic !== scene.id ? "Animatic" : "Cut animatic"}
@@ -119,7 +142,8 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                 <div className="animatic">
                   <video src={api.assetUrl(projectId, animatic.id)} controls autoPlay playsInline />
                   <div className="muted small">
-                    Blockout animatic v{animatic.version}
+                    Animatic v{animatic.version}
+                    {animatic.meta.sources ? ` · ${describeSources(animatic.meta.sources as Record<string, number>)}` : ""}
                     {animatic.stale ? " · out of date: cut it again" : ""} ·{" "}
                     <button className="link" onClick={() => setOpenAnimatic(null)}>
                       close
@@ -164,6 +188,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                         selected && (
                           <tr key={`${shot.id}-edit`} className="editor-row">
                             <td colSpan={8}>
+                              <StoryboardView projectId={projectId} shot={shot} assets={assets} onSubmit={onSubmit} />
                               <BlockoutView
                                 projectId={projectId}
                                 shot={shot}
@@ -254,4 +279,12 @@ function ScriptExcerpt({ scene }: { scene: Scene }) {
       )}
     </div>
   );
+}
+
+function describeSources(sources: Record<string, number>): string {
+  const names: Record<string, string> = { blockout: "blockout", storyboard: "board", slate: "slate" };
+  return Object.entries(sources)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${n} ${names[k] ?? k}${n === 1 ? "" : "s"}`)
+    .join(", ");
 }
