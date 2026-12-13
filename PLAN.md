@@ -127,6 +127,15 @@ test against. Inpaint/edit is not built.
   flicker, morphing, garbled text).
 - Auto-retry failures within a per-shot budget; surface the top takes with reasons.
 
+**Status: done, with Claude untested live** (on `main`). Two critics: free measured checks, and
+Claude vision (tested against a stubbed client only, like the breakdown; scores need
+calibrating on real pictures). Composition is box overlap (IoU) between the people Claude
+locates and the blockout's character masks; without Claude it is an edge match along the
+masks' outlines, which only ever warns. Depth comparison is not built. The retry budget is per
+frame. Refining needs a connected image model, so for Midjourney by hand a failed review
+produces a corrected prompt instead. Takes are judged from five sampled frames: length and
+stillness are measured, flicker and morphing are left to Claude.
+
 ## Phase 4 — Video generation per shot
 | Mode | Inputs | Best for |
 |---|---|---|

@@ -4,7 +4,7 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio), 2 (Blender blockout) and 3 (look development & keyframes, by hand or with any connected image model) are done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio), 2 (Blender blockout), 3 (look development & keyframes, by hand or with any connected image model) and 3.5 (quality check) are done.**
 
 ## Requirements
 
@@ -71,6 +71,26 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
 - **Bible**: characters, locations and props, seeded from the script and filled in by the
   breakdown. Edits you make are kept on re-import.
 
+## What Phase 3.5 adds
+
+- **Quality check** for keyframes (and video takes, from sampled frames), with a score, what is
+  wrong and what to show instead for each check. Choose who checks:
+  - *Measured checks (offline, the default)*: free. Size, shape, exposure, blank frames, clip
+    length, and whether the outlines line up with the blockout's character masks. The outline
+    check is a hint and never fails a picture; faces and continuity are not judged.
+  - *Claude* (`claude-opus-5-5`, needs an Anthropic key): compares the picture with the
+    character sheets, set, look frame and brief for the same person, continuity, story,
+    artifacts and look. It also locates each person, so composition is computed as overlap
+    with the blockout. Roughly 5 to 10 cents a picture, priced before it runs. The picture and
+    its references are sent to Anthropic.
+- **Your call wins**: accept a picture that failed or reject one that passed. Reviews go out of
+  date when the shot or anything they were compared with changes.
+- **Fixing by hand**: a picture that didn't pass gives a *corrected* Midjourney prompt.
+- **Refine until it passes** (connected image models): make, check and remake with the fixes,
+  2 rounds and $1 per frame at most. It starts from the versions you have, and never swaps
+  your pick for another picture that also failed.
+- **Quality check card**: how many picks pass across the film, with a link to each problem.
+
 ## What Phase 3 adds
 
 - **Look bible**: style, palette, contrast, film stock, grain, lens character, era,
@@ -131,6 +151,7 @@ backend/   FastAPI app (shortfilm/), tests/
   shortfilm/api/        HTTP routes
   shortfilm/jobs/       queue, events, built-in jobs
   shortfilm/providers/  adapter interfaces, mock adapters, catalog, generation jobs
+  shortfilm/qa/         measured checks, critics, reviews, refining
   shortfilm/assets.py   versioning, lineage, stale propagation
   shortfilm/costs.py    spend, reservations, budget checks
 frontend/  React + Vite UI
