@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { api, Asset, Issue, JobRequest, label, Scene, Shot } from "../api";
+import { api, Asset, Issue, JobRequest, label, ProviderInfo, Scene, Shot } from "../api";
 import BlockoutView from "./BlockoutView";
+import KeyframesView from "./KeyframesView";
 import StoryboardView from "./StoryboardView";
 import ShotEditor from "./ShotEditor";
 
@@ -16,6 +17,8 @@ interface Props {
   onError: (msg: string) => void;
   assets: Asset[];
   blender: { ready: boolean; problem: string | null };
+  providers: ProviderInfo[];
+  onAssetsChanged: () => void;
   onSubmit: (req: JobRequest) => void;
 }
 
@@ -24,7 +27,7 @@ const SIZE_SHORT: Record<string, string> = {
   close: "CU", extreme_close: "ECU", insert: "INS", over_the_shoulder: "OTS", two_shot: "2S",
 };
 
-export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError, assets, blender, onSubmit }: Props) {
+export default function ShotListPanel({ projectId, scenes, shots, issues, selectedShot, onSelectShot, onChanged, onError, assets, blender, onSubmit, providers, onAssetsChanged }: Props) {
   const [openScript, setOpenScript] = useState<string | null>(null);
   const [openAnimatic, setOpenAnimatic] = useState<string | null>(null);
   const blockoutOf = (shotId: string) => assets.find((a) => a.shot_id === shotId && a.kind === "blockout_video" && a.is_active);
@@ -197,6 +200,15 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                                 locked={scene.locked}
                                 onSubmit={onSubmit}
                                 onChanged={onChanged}
+                                onError={onError}
+                              />
+                              <KeyframesView
+                                projectId={projectId}
+                                shot={shot}
+                                assets={assets}
+                                providers={providers}
+                                onSubmit={onSubmit}
+                                onChanged={onAssetsChanged}
                                 onError={onError}
                               />
                               <ShotEditor

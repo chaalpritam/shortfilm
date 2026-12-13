@@ -236,3 +236,35 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .file-button:hover { border-color: var(--accent); }
 .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .file-button input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+
+/* ---------- Phase 3: look development and keyframes ---------- */
+.lookdev h3 { margin: 1.1rem 0 0.5rem; font-size: 0.82rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.look-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.6rem; }
+.look-form label, .art-controls label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.78rem; color: var(--muted); }
+.palette { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.palette-label { font-size: 0.78rem; color: var(--muted); margin-right: 0.3rem; }
+.swatch { display: inline-flex; align-items: center; gap: 0.1rem; }
+.swatch input[type="color"] { width: 2rem; height: 2rem; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
+.art-controls { display: flex; gap: 0.8rem; flex-wrap: wrap; margin: 0.8rem 0 0.4rem; }
+.art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.8rem; }
+.art-cell { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+.art-slot { margin: 0; width: 100%; display: flex; flex-direction: column; gap: 0.3rem; }
+.art-slot img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: #000; display: block; }
+.art-slot figcaption { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; font-size: 0.78rem; }
+.art-empty { width: 100%; aspect-ratio: 16 / 9; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 4px; color: var(--muted); font-size: 0.8rem; }
+.art-versions { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.art-versions button { padding: 0; border: 2px solid transparent; border-radius: 4px; background: none; width: 3.6rem; }
+.art-versions button.on { border-color: var(--accent); }
+.art-versions img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 2px; display: block; }
+.kit { border-top: 1px solid var(--line); padding: 0.7rem 0; }
+.kit-head { display: flex; gap: 0.6rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 0.5rem; }
+.keyframes { padding: 0.9rem 0.9rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.by-hand { width: 100%; display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+.by-hand-body { width: 100%; display: flex; flex-direction: column; gap: 0.45rem; }
+.by-hand textarea { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 0.75rem; }
+.hints { margin: 0; padding-left: 1.1rem; color: var(--warn); font-size: 0.78rem; }
+.refs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.refs li { display: flex; gap: 0.5rem; align-items: center; }
+.refs img { width: 4.5rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 3px; display: block; }
+.refs li > span { display: flex; flex-direction: column; font-size: 0.8rem; }
+.file-button.small { display: inline-block; padding: 0.25rem 0.6rem; font-size: 0.8rem; }

@@ -16,7 +16,44 @@ export interface Project {
   quality_mode: QualityMode;
   budget_usd: number | null;
   provider_overrides: Record<string, string>;
+  look: Partial<Look>;
   created_at: string;
+}
+
+export interface Look {
+  style: string;
+  palette: string[];
+  palette_notes: string;
+  contrast: string;
+  film_stock: string;
+  grain: string;
+  lens: string;
+  era: string;
+  references: string;
+  avoid: string;
+}
+
+export interface PackTarget {
+  target: "look" | "character" | "location" | "keyframe";
+  index?: number;
+  entry_id?: string;
+  view?: string;
+  shot_id?: string;
+  frame?: "first" | "last";
+}
+
+export interface PromptPack {
+  target: PackTarget;
+  title: string;
+  kind: string;
+  slot: string;
+  scene_id: string | null;
+  shot_id: string | null;
+  prompt: string;
+  negative: string;
+  midjourney: string;
+  refs: { asset_id: string; role: "composition" | "character" | "location" | "style"; label: string; mime_type: string | null }[];
+  hints: string[];
 }
 
 export interface ScriptElement {
@@ -275,6 +312,7 @@ export const api = {
   blenderStatus: () => request<BlenderStatus>("GET", "/api/settings/blender"),
   openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
   voices: () => request<VoiceList>("GET", "/api/settings/voices"),
+  promptPack: (pid: string, target: PackTarget) => post<PromptPack>(`${P(pid)}/prompt-pack`, target),
 
   jobs: (pid: string) => get<Job[]>(`${P(pid)}/jobs`),
   submitJob: (pid: string, b: JobRequest) => post<Job>(`${P(pid)}/jobs`, b),

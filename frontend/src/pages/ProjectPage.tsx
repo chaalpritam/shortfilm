@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Job, JobRequest, money, Project, Scene, SettingsView, Shot } from "../api";
+import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Job, JobRequest, money, Project, ProviderInfo, Scene, SettingsView, Shot } from "../api";
 import AssetsPanel from "../components/AssetsPanel";
 import BiblePanel from "../components/BiblePanel";
 import BlockoutPanel from "../components/BlockoutPanel";
+import LookDevPanel from "../components/LookDevPanel";
 import JobsPanel from "../components/JobsPanel";
 import LintPanel from "../components/LintPanel";
 import PipelineStrip from "../components/PipelineStrip";
@@ -18,6 +19,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [costs, setCosts] = useState<CostSummary | null>(null);
   const [selectedShot, setSelectedShot] = useState<string | null>(null);
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [issues, setIssues] = useState<Issue[]>([]);
   const [bible, setBible] = useState<BibleEntry[]>([]);
   const [settings, setSettings] = useState<SettingsView | null>(null);
@@ -44,6 +46,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     api.project(projectId).then(setProject).catch((e) => setError(e.message));
+    api.settings().then((s) => setProviders(s.providers)).catch(() => setProviders([]));
     loadScenes();
     loadAssets();
     loadCosts();
@@ -224,6 +227,19 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             assets={assets}
             blender={{ ready: Boolean(blender?.found && !blender.problem), problem: blender?.problem ?? null }}
             onSubmit={submit}
+            providers={providers}
+            onAssetsChanged={loadAssets}
+          />
+          <LookDevPanel
+            key={project.id}
+            project={project}
+            bible={bible}
+            assets={assets}
+            providers={providers}
+            onSaveLook={(look) => update({ look })}
+            onSubmit={submit}
+            onChanged={loadAssets}
+            onError={setError}
           />
           <AssetsPanel
             projectId={projectId}
