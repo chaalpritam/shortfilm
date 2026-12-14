@@ -33,6 +33,29 @@ data/projects/<id>/
 
 Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
 
+## The Mac app
+
+```sh
+make app        # builds desktop/build/Shortfilm.app; drag it to Applications
+make app-dev    # opens the app window on this repo's backend, for working on the app itself
+make app-clean  # frees the few GB of compiled Rust
+```
+
+Building needs [Rust](https://rustup.rs) as well as the tools above. The built app has the UI,
+the backend and its own Python inside, so running it needs none of them. FFmpeg and Blender are
+still found on the Mac for now. It is for Apple Silicon and isn't signed with an Apple
+certificate, so other Macs will warn about it.
+
+- Projects and keys live in `~/Library/Application Support/Shortfilm`, separate from the repo's
+  `data/`. The log is in `~/Library/Logs/Shortfilm`. Both open from the menus.
+- Closing the window leaves jobs running; click the Dock icon to bring it back. Quitting from
+  the menu or with Cmd+Q asks first if a job is running.
+- Downloads are saved to the Downloads folder and shown in Finder.
+
+`desktop/src-tauri` is a small [Tauri](https://tauri.app) shell. It starts
+`shortfilm.desktop`, which serves the UI and API on 127.0.0.1 only and refuses requests from
+other websites, and stops it on quit.
+
 ## What Phase 0 gives you
 
 - **Projects, scenes, shots**: aspect ratio, fps, draft/final quality mode, scene locking.

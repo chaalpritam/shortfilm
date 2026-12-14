@@ -206,3 +206,4 @@ finished minute.
 | Breakdown LLM | Claude Opus 5.5 with server-side refusal fallbacks; offline rules provider is the free default | done (Phase 1) |
 | Blender | Blender 5.1 installed; renders run headless with EEVEE (Workbench for masks) | done |
 | Phase order | Phase 2 built before 1.5 once Blender was installed | done |
+| Mac app | Tauri shell with the backend and Python bundled; Apple Silicon, unsigned | step 1 done; next: first-launch setup (FFmpeg, Blender, keys in the Keychain), then a .dmg |
