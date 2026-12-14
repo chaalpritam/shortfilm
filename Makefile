@@ -1,6 +1,6 @@
 # Shortfilm dev commands. Backend on :8000, UI on :5173 (proxies /api to the backend).
 
-.PHONY: setup dev backend frontend test lint build
+.PHONY: setup dev backend frontend test lint build app app-dev app-clean
 
 setup:
 	cd backend && uv sync
@@ -28,3 +28,19 @@ lint:
 
 build:
 	cd frontend && pnpm build
+
+# The Mac app, with its own Python inside: desktop/build/Shortfilm.app
+app: build
+	cd desktop && pnpm install --frozen-lockfile && scripts/bundle-python.sh
+	cd desktop && pnpm tauri build --config src-tauri/tauri.bundle.json
+	rm -rf desktop/build/Shortfilm.app
+	mv desktop/src-tauri/target/release/bundle/macos/Shortfilm.app desktop/build/
+	@echo "Built desktop/build/Shortfilm.app: drag it to Applications."
+
+# The app window on this repo's own backend and built UI, without bundling anything.
+app-dev: build
+	cd desktop/src-tauri && cargo run
+
+# Compiled Rust takes a few GB; the built app is kept.
+app-clean:
+	rm -rf desktop/src-tauri/target desktop/build/python desktop/build/icons
