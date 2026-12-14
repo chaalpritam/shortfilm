@@ -26,6 +26,12 @@ class Voice(BaseModel):
 
 
 class TTSProvider(Provider):
+    # Where the Bible keeps each character's voice for this provider.
+    voice_attribute = "voice"
+
+    async def prepare(self, secrets: dict[str, str]) -> None:
+        """Called before anything else in a job, e.g. to fetch the account's voices."""
+
     @abstractmethod
     def voices(self) -> list[Voice]: ...
 
@@ -41,9 +47,19 @@ class TTSProvider(Provider):
 
     @abstractmethod
     async def synthesize(
-        self, text: str, voice: str, out: Path, *, rate: int | None = None
+        self,
+        text: str,
+        voice: str,
+        out: Path,
+        *,
+        rate: int | None = None,
+        direction: str | None = None,
+        secrets: dict[str, str] | None = None,
     ) -> Path:
-        """Write speech to ``out`` (any format FFmpeg reads)."""
+        """Write speech to ``out`` (any format FFmpeg reads).
+
+        ``direction`` is the script's parenthetical, for voices that can act on it.
+        """
 
 
 # Natural-sounding English voices, ordered so neighbours in a cast sound different.
@@ -104,7 +120,14 @@ class MacSayProvider(TTSProvider):
         return 0.0
 
     async def synthesize(
-        self, text: str, voice: str, out: Path, *, rate: int | None = None
+        self,
+        text: str,
+        voice: str,
+        out: Path,
+        *,
+        rate: int | None = None,
+        direction: str | None = None,
+        secrets: dict[str, str] | None = None,
     ) -> Path:
         if voice not in {v.id for v in _installed_voices()}:
             raise ProviderError(f"Voice {voice!r} is not installed")

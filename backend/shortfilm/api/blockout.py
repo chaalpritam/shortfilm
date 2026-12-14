@@ -89,8 +89,12 @@ def open_in_blender(
 
 
 @router.get("/api/settings/voices")
-def voices() -> dict:
-    """Voices the scratch dialogue can use (set one per character in the Bible)."""
+async def voices(request: Request, provider: str = "macos-say") -> dict:
+    """A provider's voices (set one per character in the Bible)."""
     from shortfilm.audio.job import provider_voices
+    from shortfilm.providers import registry
 
-    return provider_voices()
+    info = registry.info(provider)
+    if info is None or info.type != "tts":
+        raise HTTPException(404, f"No voices from {provider!r}")
+    return await provider_voices(provider, request.app.state.secrets.resolved(set(info.secrets)))

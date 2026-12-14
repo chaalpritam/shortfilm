@@ -55,6 +55,13 @@ def _register_builtin_breakdown() -> None:
     register_adapter(SketchStoryboardProvider())
     register_adapter(MacSayProvider())
 
+    from shortfilm.audio.elevenlabs import ElevenLabsSounds, ElevenLabsVoices
+    from shortfilm.audio.sound_providers import AmbienceProvider
+
+    register_adapter(AmbienceProvider())
+    register_adapter(ElevenLabsVoices())
+    register_adapter(ElevenLabsSounds())
+
     from shortfilm.qa.claude import ClaudeCritic
     from shortfilm.qa.critic import MeasuredCritic
 

@@ -1,4 +1,4 @@
-"""``dialogue.generate``: scratch dialogue per shot, and shot lengths from the real readings.
+"""``dialogue.generate``: dialogue per shot, and shot lengths from the real readings.
 
 Each shot's lines are read in its characters' voices and joined with short gaps into one track
 (a ``dialogue_audio`` asset whose meta has each line's start and end). With ``retime`` on, the
@@ -15,14 +15,15 @@ from typing import Any
 from sqlmodel import Session, select
 
 from shortfilm.assets import recompute_stale
-from shortfilm.audio.tts import MacSayProvider, TTSProvider, rate_for
+from shortfilm.audio.tts import TTSProvider, rate_for
 from shortfilm.blockout.passes import _ffmpeg
 from shortfilm.breakdown.lint import parse_spec
 from shortfilm.jobs.context import JobContext
 from shortfilm.jobs.registry import job_handler
-from shortfilm.models import Asset, AssetKind, BibleEntry, Scene, Shot, Stage
+from shortfilm.models import Asset, AssetKind, BibleEntry, Project, Scene, Shot, Stage
 from shortfilm.providers import registry
 from shortfilm.providers.base import ProviderError
+from shortfilm.providers.jobs import _secrets_for
 
 LEAD_S = 0.25  # silence before the first line
 GAP_S = 0.35  # between lines
@@ -52,11 +53,11 @@ def character_order(session: Session, project_id: str) -> list[str]:
 
 
 def voice_map(session: Session, project_id: str, provider: TTSProvider) -> dict[str, str]:
-    """Voice per character: the Bible's ``voice`` attribute, else cast automatically."""
+    """Voice per character: the one in the Bible, else cast automatically."""
     chosen = {
-        e.name.upper(): str(e.attributes["voice"])
+        e.name.upper(): str(e.attributes[provider.voice_attribute])
         for e in session.exec(select(BibleEntry).where(BibleEntry.project_id == project_id))
-        if e.kind == "character" and e.attributes.get("voice")
+        if e.kind == "character" and e.attributes.get(provider.voice_attribute)
     }
     available = {v.id for v in provider.voices()}
     voices = {}
@@ -77,13 +78,12 @@ def _parenthetical(scene: Scene, character: str, line: str) -> str | None:
     return None
 
 
-def _targets(session: Session, ctx: JobContext, params: dict[str, Any]) -> list[tuple[Scene, Shot]]:
-    shot_ids = set(params.get("shot_ids") or ([ctx.shot_id] if ctx.shot_id else []))
-    scene_ids = set(params.get("scene_ids") or ([ctx.scene_id] if ctx.scene_id else []))
+def _targets(session: Session, project_id: str, params: dict[str, Any], scene_id: str | None,
+             shot_id: str | None) -> list[tuple[Scene, Shot]]:  # fmt: skip
+    shot_ids = set(params.get("shot_ids") or ([shot_id] if shot_id else []))
+    scene_ids = set(params.get("scene_ids") or ([scene_id] if scene_id else []))
     out = []
-    scenes = session.exec(
-        select(Scene).where(Scene.project_id == ctx.project_id).order_by(Scene.index)
-    )
+    scenes = session.exec(select(Scene).where(Scene.project_id == project_id).order_by(Scene.index))
     for scene in scenes:
         if scene_ids and scene.id not in scene_ids and not shot_ids:
             continue
@@ -129,35 +129,57 @@ async def _join(parts: list[Path], out: Path) -> list[tuple[float, float]]:
     return spans
 
 
+def _work(session: Session, project_id: str, params: dict[str, Any], scene_id: str | None,
+          shot_id: str | None) -> list[tuple[Scene, Shot, list[tuple[str, str, str | None]]]]:  # fmt: skip
+    """Shots to read, with each line's character, text and parenthetical."""
+    slot = "final" if params.get("final") else "main"
+    explicit = bool(params.get("shot_ids") or shot_id)
+    work = []
+    for scene, shot in _targets(session, project_id, params, scene_id, shot_id):
+        spec = parse_spec(shot)
+        if spec is None or not spec.dialogue:
+            continue
+        current = session.exec(select(Asset).where(Asset.shot_id == shot.id, Asset.is_active,
+            Asset.kind == AssetKind.dialogue_audio, Asset.slot == slot)).first()  # fmt: skip
+        if params.get("only_missing", True) and not explicit and current and not current.stale:
+            continue
+        lines = [(d.character, d.line, _parenthetical(scene, d.character, d.line))
+                 for d in spec.dialogue if d.line.strip()]  # fmt: skip
+        if lines:
+            work.append((scene, shot, lines))
+    return work
+
+
+def _estimate(params: dict, project: Project, session: Session) -> float:
+    provider = registry.adapter(params.get("provider") or "")
+    if not isinstance(provider, TTSProvider):
+        return 0.0
+    work = _work(session, project.id, params, params.get("scene_id"), params.get("shot_id"))
+    return provider.estimate(sum(len(text) for _, _, lines in work for _, text, _ in lines))
+
+
 @job_handler(
     "dialogue.generate",
-    title="Scratch dialogue",
-    description="Read each shot's lines in the characters' voices and time the shots to them.",
+    title="Read the dialogue",
+    description="Read each shot's lines in the characters' voices: scratch to time the shots, or "
+    "the final recording.",
+    estimate=_estimate,
     stage=Stage.dialogue,
 )
 async def generate_dialogue(ctx: JobContext, params: dict) -> dict:
+    """``final`` keeps the result beside the scratch reading, and leaves shot lengths alone."""
     provider = _provider(params)
-    retime = params.get("retime", True)
-    only_missing = params.get("only_missing", True)
+    final = bool(params.get("final"))
+    slot = "final" if final else "main"
+    retime = params.get("retime", not final)
+    secrets = _secrets_for(ctx, provider)
+    await provider.prepare(secrets)
     with ctx.session() as s:
         voices = voice_map(s, ctx.project_id, provider)
-        work = []
-        for scene, shot in _targets(s, ctx, params):
-            spec = parse_spec(shot)
-            if spec is None or not spec.dialogue:
-                continue
-            current = s.exec(select(Asset).where(Asset.shot_id == shot.id, Asset.is_active,
-                                                 Asset.kind == AssetKind.dialogue_audio)).first()  # fmt: skip
-            explicit = bool(params.get("shot_ids") or ctx.shot_id)
-            if only_missing and not explicit and current and not current.stale:
-                continue
-            lines = [(d.character, d.line, _parenthetical(scene, d.character, d.line))
-                     for d in spec.dialogue if d.line.strip()]  # fmt: skip
-            work.append(
-                (scene.id, scene.locked, shot.id, f"{scene.index + 1}.{shot.index + 1}", lines)
-            )
+        work = [(scene.id, scene.locked, shot.id, f"{scene.index + 1}.{shot.index + 1}", lines)
+                for scene, shot, lines in _work(s, ctx.project_id, params, ctx.scene_id, ctx.shot_id)]  # fmt: skip
     if not work:
-        ctx.progress(1.0, "Every shot with dialogue already has scratch audio")
+        ctx.progress(1.0, "Every shot with dialogue has already been read")
         return {"shots": 0}
 
     ids, retimed = [], 0
@@ -170,7 +192,10 @@ async def generate_dialogue(ctx: JobContext, params: dict) -> dict:
             voice = voices.get(character) or provider.cast(len(voices))
             voices.setdefault(character, voice)
             parts.append(await provider.synthesize(text, voice, folder / f"line_{i}",
-                                                   rate=rate_for(paren)))  # fmt: skip
+                rate=rate_for(paren), direction=paren, secrets=secrets))  # fmt: skip
+        cost = provider.estimate(sum(len(text) for _, text, _ in lines))
+        if cost:
+            ctx.record_cost(provider.info.id, cost, description=f"Dialogue {label}")
         track = folder / "dialogue.m4a"
         spans = await _join(parts, track)
         audio_s = spans[-1][1]
@@ -195,7 +220,7 @@ async def generate_dialogue(ctx: JobContext, params: dict) -> dict:
                     s.commit()
                     retimed += 1
         asset = ctx.add_asset(
-            AssetKind.dialogue_audio, track, scene_id=scene_id, shot_id=shot_id,
+            AssetKind.dialogue_audio, track, slot=slot, cost_usd=cost, scene_id=scene_id, shot_id=shot_id,
             mime_type="audio/mp4", provider=provider.info.id, model=provider.info.name,
             prompt=json.dumps([t for _, t, _ in lines]), meta=meta,
         )  # fmt: skip
@@ -204,9 +229,19 @@ async def generate_dialogue(ctx: JobContext, params: dict) -> dict:
     return {"shots": len(work), "retimed": retimed, "asset_ids": ids}
 
 
-def provider_voices() -> dict[str, Any]:
-    provider = MacSayProvider()
+async def provider_voices(provider_id: str, secrets: dict[str, str]) -> dict[str, Any]:
+    """The voices a provider offers, or why it can't offer any."""
+    provider = registry.adapter(provider_id)
+    if not isinstance(provider, TTSProvider):
+        raise ProviderError(f"{provider_id} is not a voice provider")
     problem = provider.problem()
+    if missing := provider.missing_secrets(secrets):
+        problem = f"Add {', '.join(missing)} in Settings"
+    if not problem:
+        try:
+            await provider.prepare(secrets)
+        except ProviderError as exc:
+            problem = str(exc)
     return {
         "provider": provider.info.id,
         "problem": problem,
