@@ -159,10 +159,10 @@ def test_render_is_frame_accurate_with_every_transition(wc, tmp_path):  # noqa: 
     assert frames == round(view["duration_s"] * FPS)
     assert seconds == pytest.approx(view["duration_s"], abs=0.06)
     starts = [c["start_s"] for c in view["clips"]]
-    r, g, b = pixel(path, 0.5, tmp_path)
+    r, _g, b = pixel(path, 0.5, tmp_path)
     assert r > 200 and b < 60
     # The dissolve begins when the next shot does, and is over half a second later.
-    r, g, b = pixel(path, starts[1] + 0.25, tmp_path)
+    r, _g, b = pixel(path, starts[1] + 0.25, tmp_path)
     assert 60 < r < 200 and 60 < b < 200
     r, _g, b = pixel(path, starts[1] + 0.7, tmp_path)
     assert r < 40 and b > 200

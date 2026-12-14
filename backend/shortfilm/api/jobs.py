@@ -18,6 +18,7 @@ from shortfilm.api.deps import (
 )
 from shortfilm.costs import BudgetExceeded, check_budget
 from shortfilm.jobs.manager import JobManager
+from shortfilm.jobs.pipeline import Step, plan
 from shortfilm.jobs.registry import all_handlers, get_handler
 from shortfilm.models import ACTIVE_JOB_STATUSES, Job, JobStatus, Project, Scene, Stage
 from shortfilm.providers import registry as providers
@@ -100,7 +101,9 @@ def _prepare(
     # Estimators only get params, so tell them which scene or shot the job is for, and which
     # video models have their keys.
     scope = {"scene_id": body.scene_id, "shot_id": body.shot_id,
-             "available": providers.available(request.app.state.secrets, Stage.video)}  # fmt: skip
+             "available": providers.available(request.app.state.secrets, Stage.video),
+             "keys": [n for n in providers.known_secret_names()
+                      if request.app.state.secrets.get(n)]}  # fmt: skip
     priced = {**{k: v for k, v in scope.items() if v}, **body.params}
     return project, scene, handler.estimate(priced, project, session)
 
@@ -135,6 +138,16 @@ def estimate_job(
     except BudgetExceeded as exc:
         return JobEstimate(estimate_usd=estimate, over_budget=exc.detail())
     return JobEstimate(estimate_usd=estimate)
+
+
+@router.get("/api/projects/{project_id}/run-plan")
+def run_plan(project_id: str, session: SessionDep, request: Request,
+             scene_id: str | None = None) -> list[Step]:  # fmt: skip
+    """What "Run everything" would do now: each step, its provider, its cost, or why it can't."""
+    project = project_or_404(session, project_id)
+    if scene_id:
+        scene_in_project(session, project_id, scene_id)
+    return plan(session, project, request.app.state.secrets, scene_id)
 
 
 @router.post("/api/projects/{project_id}/jobs", status_code=201)

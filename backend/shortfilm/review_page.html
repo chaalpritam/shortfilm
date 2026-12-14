@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #141518; color: #e9e6e0; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px; display: grid; gap: 20px;
+         grid-template-columns: minmax(0, 1fr) 340px; }
+  h1 { font-size: 18px; margin: 0 0 12px; grid-column: 1 / -1; }
+  video { width: 100%; background: #000; border-radius: 6px; display: block; }
+  #shots { display: flex; gap: 2px; margin-top: 8px; }
+  #shots button { min-width: 0; overflow: hidden; padding: 4px 2px; font-size: 11px; border-radius: 3px; }
+  button, input, textarea { font: inherit; color: inherit; background: #24262b;
+    border: 1px solid #3a3d44; border-radius: 6px; padding: 8px 12px; }
+  button { cursor: pointer; }
+  button:hover { border-color: #7a7f8a; }
+  button.main { background: #e0a458; color: #1a1306; border-color: #e0a458; font-weight: 600; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #e0a458; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; }
+  form { display: grid; gap: 8px; margin-top: 16px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row input { flex: 1; min-width: 140px; }
+  ol { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+  li { background: #1c1e22; border-radius: 6px; padding: 10px 12px; }
+  li p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  li button { padding: 1px 8px; font-size: 13px; }
+  .soft { color: #a7a49d; font-size: 13px; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title"></h1>
+  <section>
+    <video id="film" controls playsinline></video>
+    <div id="shots"></div>
+    <form id="add">
+      <label for="text">Note at <b id="now">0:00</b></label>
+      <textarea id="text" placeholder="What should change here?" required></textarea>
+      <div class="row">
+        <input id="author" placeholder="Your name" aria-label="Your name" maxlength="80">
+        <button class="main">Add note</button>
+      </div>
+    </form>
+  </section>
+  <aside>
+    <ol id="notes"></ol>
+    <button class="main" id="save">Save notes to a file</button>
+    <p class="soft">Notes stay on this computer until you save the file and send it back.</p>
+  </aside>
+</main>
+<script>
+const data = /*DATA*/null;
+const $ = (id) => document.getElementById(id);
+const film = $("film"), key = "review-" + data.asset_id;
+const stamp = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+let notes = [];
+try { notes = JSON.parse(localStorage.getItem(key) || "[]"); } catch { /* start empty */ }
+const shotAt = (t) => (data.shots.filter((s) => s.start_s <= t + 0.01).pop() || {}).label;
+
+document.title = $("title").textContent = data.title;
+film.src = data.video;
+film.addEventListener("timeupdate", () => { $("now").textContent = stamp(film.currentTime); });
+$("text").addEventListener("focus", () => film.pause());
+
+film.addEventListener("loadedmetadata", () => {
+  data.shots.forEach((shot, i) => {
+    const b = document.createElement("button");
+    const end = i + 1 < data.shots.length ? data.shots[i + 1].start_s : film.duration;
+    b.type = "button";
+    b.textContent = shot.label;
+    b.title = "Go to shot " + shot.label;
+    b.style.flex = Math.max(end - shot.start_s, 0.1);
+    b.onclick = () => { film.currentTime = shot.start_s + 0.01; };
+    $("shots").append(b);
+  });
+});
+
+function draw() {
+  try { localStorage.setItem(key, JSON.stringify(notes)); } catch { /* private window */ }
+  $("notes").replaceChildren();
+  const all = data.notes.map((n) => ({ ...n, old: true })).concat(notes);
+  all.sort((a, b) => (a.at_s || 0) - (b.at_s || 0));
+  for (const n of all) {
+    const li = document.createElement("li"), row = document.createElement("div");
+    row.className = "row";
+    const go = document.createElement("button");
+    go.textContent = stamp(n.at_s || 0);
+    go.onclick = () => { film.currentTime = n.at_s || 0; film.pause(); };
+    const who = document.createElement("span");
+    who.className = "soft";
+    who.textContent = [shotAt(n.at_s || 0) && "Shot " + shotAt(n.at_s || 0), n.author]
+      .filter(Boolean).join(", ");
+    row.append(go, who);
+    if (!n.old) {
+      const del = document.createElement("button");
+      del.textContent = "Remove";
+      del.onclick = () => { notes = notes.filter((x) => x !== n); draw(); };
+      row.append(del);
+    }
+    const p = document.createElement("p");
+    p.textContent = n.text;
+    li.append(row, p);
+    $("notes").append(li);
+  }
+  if (!all.length) {
+    const li = document.createElement("li");
+    li.className = "soft";
+    li.textContent = "No notes yet. Pause where something bothers you and write it down.";
+    $("notes").append(li);
+  }
+}
+
+$("add").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  notes.push({ text, at_s: Math.round(film.currentTime * 100) / 100, author: $("author").value.trim() });
+  $("text").value = "";
+  draw();
+});
+$("save").addEventListener("click", () => {
+  const body = JSON.stringify({ asset_id: data.asset_id, notes }, null, 2);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([body], { type: "application/json" }));
+  a.download = "notes.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+draw();
+</script>
+</body>
+</html>
