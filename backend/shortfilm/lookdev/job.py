@@ -9,6 +9,7 @@ from typing import Any
 
 from sqlmodel import select
 
+from shortfilm.assets import inputs_of
 from shortfilm.jobs.context import JobContext
 from shortfilm.jobs.registry import job_handler
 from shortfilm.lookdev.prompts import (
@@ -20,7 +21,7 @@ from shortfilm.lookdev.prompts import (
     Target,
     build_pack,
 )
-from shortfilm.models import Asset, BibleEntry, Project, Scene, Shot, Stage
+from shortfilm.models import Asset, AssetKind, BibleEntry, Project, Scene, Shot, Stage
 from shortfilm.providers import registry
 from shortfilm.providers.base import ImageMode, ImageProvider, ImageRequest, ProviderError
 from shortfilm.providers.jobs import _secrets_for, frame_size
@@ -207,3 +208,61 @@ async def generate_keyframes(ctx: JobContext, params: dict) -> dict:
         ctx, provider, targets, int(params.get("variants", 2)), _secrets_for(ctx, provider)
     )
     return {"images": len(ids), "asset_ids": ids}
+
+
+EDITABLE = {AssetKind.keyframe, AssetKind.look_frame, AssetKind.reference_character,
+            AssetKind.reference_location, AssetKind.storyboard}  # fmt: skip
+
+
+def _edit_estimate(params: dict, project: Project, session) -> float:
+    provider = registry.adapter(params.get("provider") or "")
+    if not isinstance(provider, ImageProvider):
+        return 0.0
+    count = int(params.get("variants", 1))
+    return provider.estimate(ImageRequest(prompt="", count=count, quality=project.quality_mode))
+
+
+@job_handler(
+    "image.edit",
+    title="Change one thing",
+    description="Ask for one change to a picture you like and keep the rest of it.",
+    estimate=_edit_estimate,
+    stage=Stage.keyframes,
+)
+async def edit_image(ctx: JobContext, params: dict) -> dict:
+    change = str(params.get("change") or "").strip()
+    if not change:
+        raise ProviderError("Say what to change")
+    with ctx.session() as s:
+        project = s.get(Project, ctx.project_id)
+        source = s.get(Asset, params.get("asset_id") or "")
+        if source is None or source.project_id != ctx.project_id or not source.path:
+            raise ProviderError("Picture not found")
+        if source.kind not in EDITABLE:
+            raise ProviderError("Only pictures can be changed this way")
+        inputs = [a.id for a in inputs_of(s, source.id)]
+    provider = registry.adapter(params["provider"])
+    if not isinstance(provider, ImageProvider) or ImageMode.edit not in provider.info.modes:
+        raise ProviderError(f"{params['provider']} cannot edit pictures")
+    ctx.progress(0.1, f"Changing it with {provider.info.name}")
+    prompt = f"{change.rstrip('.')}. Keep everything else in the picture exactly the same."
+    width, height = frame_size(project.aspect_ratio, project.quality_mode)
+    request = ImageRequest(
+        prompt=prompt, mode=ImageMode.edit, quality=project.quality_mode, width=width, height=height,
+        reference_images=[ctx.storage.resolve(ctx.project_id, source.path)],
+        count=min(max(int(params.get("variants", 1)), 1), 4),
+    )  # fmt: skip
+    ids = []
+    for f in await provider.generate(request, ctx, _secrets_for(ctx, provider)):
+        if f.cost_usd:
+            ctx.record_cost(provider.info.id, f.cost_usd, model=f.model, description="Edit")
+        # The new version replaces the old one's place, so it depends on what the old one was
+        # made from, not on the old one itself (which would make it stale once picked).
+        asset = ctx.add_asset(
+            source.kind, f.path, slot=source.slot, scene_id=source.scene_id, shot_id=source.shot_id,
+            inputs=inputs, activate=False, mime_type=f.mime_type, provider=provider.info.id,
+            model=f.model, prompt=prompt, seed=f.seed, cost_usd=f.cost_usd,
+            meta={"edited_from": source.id, "edited_from_version": source.version},
+        )  # fmt: skip
+        ids.append(asset.id)
+    return {"asset_ids": ids}

@@ -17,9 +17,12 @@ from shortfilm.assets import (
     inputs_of,
     set_active,
 )
+from shortfilm.audio.job import probe_duration
 from shortfilm.models import Asset, AssetKind
+from shortfilm.providers.base import ProviderError
 
 router = APIRouter(prefix="/api/projects/{project_id}/assets", tags=["assets"])
+TIMED = {AssetKind.video_take, AssetKind.dialogue_audio, AssetKind.music, AssetKind.sfx}
 
 
 class AssetDetail(BaseModel):
@@ -78,6 +81,7 @@ async def upload_asset(
     inputs: str = Form(""),  # comma-separated asset ids
     prompt: str | None = Form(None),
     provider: str = Form("manual"),
+    model: str | None = Form(None),  # what it was made with, e.g. "Midjourney video"
     notes: str = Form(""),
 ) -> Asset:
     """Add a version by hand, e.g. an image generated in Midjourney's own UI."""
@@ -102,11 +106,23 @@ async def upload_asset(
                 move=True,
                 mime_type=file.content_type,
                 provider=provider,
+                model=model or None,
+                meta=_measure(tmp_path, kind),
                 prompt=prompt,
                 notes=notes,
             )
         except AssetError as exc:
             raise HTTPException(400, str(exc)) from exc
+
+
+def _measure(path: Path, kind: AssetKind) -> dict:
+    """Clips and sounds keep their length, so the edit knows how much there is to use."""
+    if kind not in TIMED:
+        return {}
+    try:
+        return {"duration_s": round(probe_duration(path), 3)}
+    except ProviderError:
+        return {}  # kept anyway; the quality check says what is wrong with it
 
 
 @router.get("/{asset_id}")

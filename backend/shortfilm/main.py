@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from shortfilm import __version__
-from shortfilm.api import assets, blockout, jobs, lookdev, projects, qa, script
+from shortfilm.api import assets, blockout, jobs, lookdev, projects, qa, script, video
 from shortfilm.api import settings as settings_api
 from shortfilm.audio import job as audio_job  # noqa: F401  (registers dialogue.generate)
 from shortfilm.blockout import job as blockout_job  # noqa: F401  (registers blockout.*)
@@ -23,6 +23,7 @@ from shortfilm.providers import jobs as provider_jobs  # noqa: F401  (registers 
 from shortfilm.qa import job as qa_job  # noqa: F401  (registers qa.review, keyframes.refine)
 from shortfilm.secrets import SecretStore
 from shortfilm.storage import ProjectStorage
+from shortfilm.video import job as video_job  # noqa: F401  (registers takes.generate)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(blockout.router)
     app.include_router(lookdev.router)
     app.include_router(qa.router)
+    app.include_router(video.router)
 
     @app.get("/api/health")
     def health() -> dict:

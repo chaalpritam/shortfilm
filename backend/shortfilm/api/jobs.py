@@ -91,13 +91,16 @@ def _prepare(
 
     if handler.stage is not None:
         stage = handler.stage(body.params) if callable(handler.stage) else handler.stage
-        body.params["provider"] = _check_provider(
-            request.app.state.secrets,
-            stage,
-            body.params.get("provider") or providers.resolve(session, stage, project, shot),
-        )
-    # Estimators only get params, so tell them which scene or shot the job is for.
-    scope = {"scene_id": body.scene_id, "shot_id": body.shot_id}
+        if stage is not None:  # a job that picks providers as it goes has no stage
+            body.params["provider"] = _check_provider(
+                request.app.state.secrets,
+                stage,
+                body.params.get("provider") or providers.resolve(session, stage, project, shot),
+            )
+    # Estimators only get params, so tell them which scene or shot the job is for, and which
+    # video models have their keys.
+    scope = {"scene_id": body.scene_id, "shot_id": body.shot_id,
+             "available": providers.available(request.app.state.secrets, Stage.video)}  # fmt: skip
     priced = {**{k: v for k, v in scope.items() if v}, **body.params}
     return project, scene, handler.estimate(priced, project, session)
 
