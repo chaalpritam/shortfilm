@@ -21,3 +21,8 @@ secrets.json
 .idea/
 .vscode/
 *.tsbuildinfo
+
+# Mac app build output
+desktop/build/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
