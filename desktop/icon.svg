@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2b2e"/><stop offset="1" stop-color="#121212"/>
+    </linearGradient>
+    <clipPath id="arm"><rect x="252" y="330" width="520" height="104" rx="22"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#tile)"/>
+  <g transform="rotate(-11 262 434)">
+    <rect x="252" y="330" width="520" height="104" rx="22" fill="#e9e7e3"/>
+    <g clip-path="url(#arm)" fill="#1a1408">
+      <path d="M300 330h74l-60 104h-74zM448 330h74l-60 104h-74zM596 330h74l-60 104h-74zM744 330h74l-60 104h-74z"/>
+    </g>
+  </g>
+  <rect x="252" y="450" width="520" height="290" rx="28" fill="#e8b04a"/>
+  <path d="M466 514l124 81-124 81z" fill="#1a1408" stroke="#1a1408" stroke-width="18" stroke-linejoin="round"/>
+</svg>

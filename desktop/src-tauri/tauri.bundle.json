@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../build/python": "python",
+      "../../frontend/dist": "ui"
+    }
+  }
+}
