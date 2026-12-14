@@ -277,6 +277,124 @@ export interface VoiceList {
   voices: { id: string; name: string; locale: string }[];
 }
 
+// ---------- the edit ----------
+
+export interface EditClip {
+  id: string;
+  shot_id: string;
+  trim_s: number;
+  duration_s: number | null;
+  transition: "cut" | "dissolve" | "fade";
+  transition_s: number;
+  hidden: boolean;
+  take_audio: boolean;
+  dialogue_db: number;
+}
+
+export interface EditSettings {
+  aspect_ratio: string | null;
+  match_colour: number;
+  match_asset_id: string | null;
+  lut_asset_id: string | null;
+  lut_strength: number;
+  grain: number;
+  deflicker: boolean;
+  smooth_motion: boolean;
+  fade_in_s: number;
+  fade_out_s: number;
+  label_unfinished: boolean;
+  dialogue: boolean;
+  music: boolean;
+  effects: boolean;
+  dialogue_db: number;
+  music_db: number;
+  effects_db: number;
+  duck_music: boolean;
+  loudness_lufs: number;
+}
+
+export type ClipSource = "take" | "blockout" | "keyframe" | "storyboard" | "slate";
+
+export interface ClipView {
+  clip: EditClip;
+  shot_id: string;
+  scene_id: string;
+  label: string;
+  name: string;
+  start_s: number;
+  duration_s: number;
+  overlap_s: number;
+  source: { kind: ClipSource; asset_id: string | null; version: number | null; stale: boolean; approved: boolean; head_s: number; length_s: number | null };
+  source_in_s: number;
+  short_s: number;
+  voice: { asset_id: string; final: boolean; stale: boolean } | null;
+  cut_points: { at_s: number; why: string }[];
+}
+
+export interface SoundCue {
+  id: string;
+  asset_id: string;
+  shot_id: string | null;
+  at_s: number;
+  duration_s: number | null;
+  loop: boolean;
+  gain_db: number;
+  fade_s: number;
+}
+
+export interface CueView {
+  cue: SoundCue;
+  bus: "music" | "effects";
+  name: string;
+  start_s: number;
+  duration_s: number;
+  asset_id: string;
+}
+
+export interface EditView {
+  clips: ClipView[];
+  hidden: ClipView[];
+  cues: CueView[];
+  settings: EditSettings;
+  custom_order: boolean;
+  duration_s: number;
+  fps: number;
+  aspect_ratio: string;
+  fingerprint: string;
+  problems: string[];
+}
+
+export interface EditImport {
+  changes: string[];
+  unmatched: string[];
+  applied: boolean;
+}
+
+export interface ReviewNote {
+  id: string;
+  asset_id: string | null;
+  shot_id: string | null;
+  at_s: number | null;
+  author: string;
+  text: string;
+  resolved: boolean;
+}
+
+export interface LookPreset {
+  name: string;
+  look: Look;
+  builtin: boolean;
+}
+
+export interface RunStep {
+  id: string;
+  title: string;
+  ready: boolean;
+  provider: string | null;
+  why_not: string | null;
+  estimate_usd: number;
+}
+
 export interface SecretStatus {
   name: string;
   configured: boolean;
@@ -364,11 +482,37 @@ export const api = {
   assetUrl: (pid: string, aid: string) => `${P(pid)}/assets/${aid}/file`,
   blenderStatus: () => request<BlenderStatus>("GET", "/api/settings/blender"),
   openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
-  voices: () => request<VoiceList>("GET", "/api/settings/voices"),
+  voices: (provider = "macos-say") => get<VoiceList>(`/api/settings/voices?provider=${provider}`),
   promptPack: (pid: string, target: PackTarget) => post<PromptPack>(`${P(pid)}/prompt-pack`, target),
   takePack: (pid: string, shotId: string, corrections: string[] = []) =>
     post<TakePack>(`${P(pid)}/shots/${shotId}/take-pack`, { corrections }),
   approveTake: (pid: string, aid: string, approved: boolean) => post<Asset>(`${P(pid)}/takes/${aid}/approve`, { approved }),
+
+  takeSoundUrl: (pid: string, aid: string) => `${P(pid)}/takes/${aid}/sound`,
+  mergeNext: (pid: string, shotId: string) => post<Shot>(`${P(pid)}/shots/${shotId}/merge-next`),
+  runPlan: (pid: string, sceneId?: string) => get<RunStep[]>(`${P(pid)}/run-plan${sceneId ? `?scene_id=${sceneId}` : ""}`),
+
+  lookPresets: () => get<LookPreset[]>("/api/look-presets"),
+  saveLookPreset: (pid: string, name: string) => post<LookPreset>(`${P(pid)}/look-presets`, { name }),
+  applyLookPreset: (pid: string, name: string) => post<Project>(`${P(pid)}/look-presets/apply`, { name }),
+  deleteLookPreset: (name: string) => del(`/api/look-presets/${encodeURIComponent(name)}`),
+
+  edit: (pid: string) => get<EditView>(`${P(pid)}/edit`),
+  saveClips: (pid: string, clips: EditClip[]) => put<EditView>(`${P(pid)}/edit/clips`, { clips }),
+  saveEditSettings: (pid: string, b: Partial<EditSettings>) => patch<EditView>(`${P(pid)}/edit/settings`, b),
+  resetEdit: (pid: string) => post<EditView>(`${P(pid)}/edit/reset`),
+  exportUrl: (pid: string, format: string) => `${P(pid)}/edit/export/${format}`,
+  importEdit: (pid: string, form: FormData, apply: boolean) => post<EditImport>(`${P(pid)}/edit/import?apply=${apply}`, form),
+  addCue: (pid: string, b: Partial<SoundCue>) => post<SoundCue>(`${P(pid)}/edit/cues`, b),
+  updateCue: (pid: string, id: string, b: Partial<SoundCue>) => put<SoundCue>(`${P(pid)}/edit/cues/${id}`, b),
+  deleteCue: (pid: string, id: string) => del(`${P(pid)}/edit/cues/${id}`),
+
+  notes: (pid: string) => get<ReviewNote[]>(`${P(pid)}/notes`),
+  addNote: (pid: string, b: Partial<ReviewNote>) => post<ReviewNote>(`${P(pid)}/notes`, b),
+  updateNote: (pid: string, id: string, b: Partial<ReviewNote>) => patch<ReviewNote>(`${P(pid)}/notes/${id}`, b),
+  deleteNote: (pid: string, id: string) => del(`${P(pid)}/notes/${id}`),
+  importNotes: (pid: string, form: FormData) => post<ReviewNote[]>(`${P(pid)}/notes/import`, form),
+  reviewPackageUrl: (pid: string, aid: string, withNotes: boolean) => `${P(pid)}/notes/package/${aid}?with_notes=${withNotes}`,
 
   reviews: (pid: string) => get<QAView[]>(`${P(pid)}/qa`),
   decideReview: (pid: string, id: string, decision: "accepted" | "rejected" | null) => patch<QAView>(`${P(pid)}/qa/${id}`, { decision }),

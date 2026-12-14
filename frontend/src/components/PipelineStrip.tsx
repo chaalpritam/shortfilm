@@ -1,13 +1,14 @@
 import { Asset } from "../api";
 
-// The pipeline at a glance. Phase 0 only counts assets per stage; later phases add status.
+// The pipeline at a glance: how much there is at each stage, and what is out of date.
 const STAGES: { label: string; phase: string; kinds: string[] }[] = [
   { label: "Script & breakdown", phase: "1", kinds: ["script", "shot_list"] },
   { label: "Storyboard & audio", phase: "1.5", kinds: ["storyboard", "dialogue_audio", "animatic"] },
   { label: "Blockout", phase: "2", kinds: ["blockout_video", "control_pass"] },
   { label: "Look & keyframes", phase: "3", kinds: ["reference_character", "reference_location", "look_frame", "keyframe"] },
   { label: "Video takes", phase: "4", kinds: ["video_take"] },
-  { label: "Final cut", phase: "5", kinds: ["final_cut"] },
+  { label: "Sound", phase: "6", kinds: ["music", "sfx"] },
+  { label: "Film", phase: "5", kinds: ["final_cut"] },
 ];
 
 export default function PipelineStrip({ assets }: { assets: Asset[] }) {

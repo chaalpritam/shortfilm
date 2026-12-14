@@ -4,11 +4,13 @@ import { ApiError, api, Asset, BibleEntry, BlenderStatus, CostSummary, Issue, Jo
 import AssetsPanel from "../components/AssetsPanel";
 import BiblePanel from "../components/BiblePanel";
 import BlockoutPanel from "../components/BlockoutPanel";
+import EditPanel from "../components/EditPanel";
 import LookDevPanel from "../components/LookDevPanel";
 import JobsPanel from "../components/JobsPanel";
 import LintPanel from "../components/LintPanel";
 import PipelineStrip from "../components/PipelineStrip";
 import QAPanel from "../components/QAPanel";
+import RunPanel from "../components/RunPanel";
 import ScriptPanel from "../components/ScriptPanel";
 import ShotListPanel from "../components/ShotListPanel";
 
@@ -109,7 +111,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             loadBible();
           }
           if (job.kind === "qa.review" || job.kind === "keyframes.refine") loadReviews();
-          if (job.kind === "dialogue.generate") {
+          if (job.kind === "dialogue.generate" || job.kind === "pipeline.run") {
             loadScenes(); // shots are retimed to the reading
             loadLint();
           }
@@ -162,6 +164,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
   if (!project) return <div className="page">{error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>}</div>;
 
   const critic = pickedCritic ?? project.provider_overrides.qa ?? settings?.stage_defaults.qa ?? "measured";
+  const shotsVersion = scenes.flatMap((sc) => (shots[sc.id] ?? []).map((s) => `${s.id}:${s.index}:${s.duration_s}`)).join();
   const budgetPct = costs?.budget_usd ? Math.min(100, ((costs.spent_usd + costs.reserved_usd) / costs.budget_usd) * 100) : 0;
 
   return (
@@ -241,6 +244,17 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
             onCritic={setCritic}
             onReviewed={loadReviews}
           />
+          <EditPanel
+            projectId={projectId}
+            scenes={scenes}
+            assets={assets}
+            providers={providers}
+            version={shotsVersion}
+            onSubmit={submit}
+            onAssetsChanged={loadAssets}
+            onSelectShot={setSelectedShot}
+            onError={reportError}
+          />
           <LookDevPanel
             key={project.id}
             project={project}
@@ -262,6 +276,7 @@ export default function ProjectPage({ projectId }: { projectId: string }) {
           />
         </div>
         <aside className="col-side">
+          <RunPanel projectId={projectId} scenes={scenes} jobs={jobs} version={shotsVersion + JSON.stringify(project.provider_overrides)} onSubmit={submit} onError={reportError} />
           <LintPanel issues={issues} scenes={scenes} shots={shots} onSelectShot={setSelectedShot} />
           <BlockoutPanel projectId={projectId} status={blender} shots={shots} assets={assets} onSubmit={submit} onChanged={loadAssets} onError={setError} />
           <QAPanel

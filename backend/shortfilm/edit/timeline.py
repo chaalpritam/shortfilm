@@ -248,9 +248,13 @@ def cut_points(layout: dict[str, Any] | None) -> list[CutPoint]:
 
 def _voice(assets: dict[tuple[str, str], Asset]) -> Voice | None:
     """A finished recording beats the scratch reading."""
+    scratch = assets.get((AssetKind.dialogue_audio.value, "main"))
     for slot in ("final", "main"):
         if audio := assets.get((AssetKind.dialogue_audio.value, slot)):
-            lines = (audio.meta or {}).get("lines") or []
+            # An uploaded recording has no line times: the scratch ones are close enough for
+            # subtitles, and better than none.
+            timed = next((a for a in (audio, scratch) if a and (a.meta or {}).get("lines")), None)
+            lines = timed.meta["lines"] if timed else []
             return Voice(asset_id=audio.id, final=slot == "final", stale=audio.stale, lines=lines)
     return None
 

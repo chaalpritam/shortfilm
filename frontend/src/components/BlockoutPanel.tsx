@@ -16,13 +16,13 @@ interface Props {
 export default function BlockoutPanel({ projectId, status, shots, assets, onSubmit, onChanged, onError }: Props) {
   const [uploading, setUploading] = useState(false);
   const all = Object.values(shots).flat();
-  const activeOf = (s: Shot, kind: string) => assets.find((a) => a.shot_id === s.id && a.kind === kind && a.is_active);
+  const activeOf = (s: Shot, kind: string) => assets.find((a) => a.shot_id === s.id && a.kind === kind && a.is_active && a.slot === "main");
   const needs = (kind: string, list: Shot[] = all) => list.filter((s) => !activeOf(s, kind) || activeOf(s, kind)?.stale).length;
   const talking = all.filter((s) => (s.spec.dialogue?.length ?? 0) > 0);
   const boards = needs("storyboard");
   const lines = needs("dialogue_audio", talking);
   const blockouts = needs("blockout_video");
-  const music = assets.find((a) => a.kind === "music" && a.is_active);
+  const music = assets.find((a) => a.kind === "music" && a.slot === "main" && a.is_active);
   const film = assets.find((a) => a.kind === "animatic" && a.slot === "main" && !a.scene_id && a.is_active);
   const ready = Boolean(status?.found && !status.problem);
 

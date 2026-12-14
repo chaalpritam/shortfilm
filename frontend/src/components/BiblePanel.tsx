@@ -83,8 +83,11 @@ function BibleForm({ entry, onSave, onCancel, onDelete }: { entry: BibleEntry; o
   const [wardrobe, setWardrobe] = useState(String(entry.attributes.wardrobe ?? ""));
   const [voice, setVoice] = useState(String(entry.attributes.voice ?? ""));
   const [voices, setVoices] = useState<VoiceList["voices"]>([]);
+  const [finalVoice, setFinalVoice] = useState(String(entry.attributes.final_voice ?? ""));
+  const [finals, setFinals] = useState<VoiceList["voices"]>([]);
   useEffect(() => {
     if (entry.kind !== "character") return;
+    api.voices("elevenlabs").then((v) => setFinals(v.voices)).catch(() => setFinals([]));
     api.voices().then((v) => setVoices(v.voices)).catch(() => setVoices([]));
   }, [entry.kind]);
   return (
@@ -113,8 +116,21 @@ function BibleForm({ entry, onSave, onCancel, onDelete }: { entry: BibleEntry; o
           </select>
         </label>
       )}
+      {entry.kind === "character" && finals.length > 0 && (
+        <label>
+          Final voice
+          <select value={finalVoice} onChange={(e) => setFinalVoice(e.target.value)}>
+            <option value="">Cast automatically</option>
+            {finals.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.name} ({v.locale})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="editor-actions">
-        <button className="primary small" onClick={() => onSave({ description, attributes: { ...entry.attributes, wardrobe: wardrobe || undefined, voice: voice || undefined } })}>
+        <button className="primary small" onClick={() => onSave({ description, attributes: { ...entry.attributes, wardrobe: wardrobe || undefined, voice: voice || undefined, final_voice: finalVoice || undefined } })}>
           Save
         </button>
         <button className="small" onClick={onCancel}>

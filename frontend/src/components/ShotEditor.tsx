@@ -12,6 +12,7 @@ interface Props {
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onDuplicate: () => void;
+  onMergeNext?: () => void;
   onDelete: () => void;
 }
 
@@ -39,7 +40,7 @@ function withDefaults(spec: Partial<ShotSpec>, duration: number): ShotSpec {
 }
 
 // Edits one shot's spec. Changing it marks anything generated from the old spec as stale.
-export default function ShotEditor({ projectId, scene, shot, issues, onSaved, onError, onMoveUp, onMoveDown, onDuplicate, onDelete }: Props) {
+export default function ShotEditor({ projectId, scene, shot, issues, onSaved, onError, onMoveUp, onMoveDown, onDuplicate, onMergeNext, onDelete }: Props) {
   const [spec, setSpec] = useState<ShotSpec>(() => withDefaults(shot.spec, shot.duration_s));
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -289,6 +290,11 @@ export default function ShotEditor({ projectId, scene, shot, issues, onSaved, on
         <button className="small" disabled={locked} onClick={onDuplicate} title="Insert a copy after this shot, e.g. to split it">
           Duplicate
         </button>
+        {onMergeNext && (
+          <button className="small" disabled={locked || dirty} onClick={onMergeNext} title={dirty ? "Save your changes first" : "Join the next shot onto this one: its action, lines and time are added here"}>
+            Merge with next
+          </button>
+        )}
         <button className="small subtle" disabled={locked} onClick={onDelete}>
           Delete
         </button>

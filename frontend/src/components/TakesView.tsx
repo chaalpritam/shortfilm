@@ -113,6 +113,7 @@ export default function TakesView({ projectId, shot, assets, onSubmit, onChanged
               </select>
             </label>
           </div>
+          {(shot.spec.dialogue?.length ?? 0) > 0 && <LipSync projectId={projectId} take={active} assets={mine} onSubmit={onSubmit} onChanged={onChanged} onError={onError} />}
           {takes.length > 1 && (
             <div className="take-strip" role="list" aria-label="Takes">
               {takes.map((t) => (
@@ -254,5 +255,58 @@ function TakeByHand({ projectId, pack, corrections, onChanged, onError }: { proj
         </ul>
       )}
     </div>
+  );
+}
+
+// Match the mouth to the line: with a model, or by hand in another app.
+function LipSync({ projectId, take, assets, onSubmit, onChanged, onError }: { projectId: string; take: Asset; assets: Asset[]; onSubmit: (req: JobRequest) => void; onChanged: () => void; onError: (msg: string) => void }) {
+  const voice = assets.find((a) => a.kind === "dialogue_audio" && a.slot === "final" && a.is_active);
+  const any = voice ?? assets.find((a) => a.kind === "dialogue_audio" && a.is_active);
+
+  async function upload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    form.append("kind", "video_take");
+    form.append("from_take", take.id);
+    if (voice) form.append("inputs", voice.id);
+    try {
+      await api.uploadAsset(projectId, form);
+      onChanged();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  return (
+    <details className="lipsync small">
+      <summary>Lip-sync{take.meta.lipsync_of ? ": this take is synced" : ""}</summary>
+      {!any ? (
+        <p className="muted">Read or upload this shot's lines first.</p>
+      ) : (
+        <>
+          <p className="muted">
+            By hand: download the take and its sound, sync them in any app, and upload the result. {voice ? "" : "Only the scratch reading exists so far; a final recording gives a better result."}
+          </p>
+          <div className="editor-actions">
+            <a className="button small" href={api.assetUrl(projectId, take.id)} download={`take_v${take.version}.mp4`}>
+              Take
+            </a>
+            <a className="button small" href={api.takeSoundUrl(projectId, take.id)} download>
+              Its sound
+            </a>
+            <label className="file-button small">
+              Upload synced take
+              <input type="file" accept="video/*" onChange={upload} />
+            </label>
+            <button className="small" disabled={!voice} title={voice ? "Sync Lipsync 2 on fal.ai (needs its key in Settings)" : "Needs a final recording"} onClick={() => onSubmit({ kind: "takes.lipsync", shot_id: take.shot_id ?? undefined, params: { asset_id: take.id } })}>
+              Sync it for me
+            </button>
+          </div>
+        </>
+      )}
+    </details>
   );
 }

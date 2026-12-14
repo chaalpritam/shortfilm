@@ -200,7 +200,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                         selected && (
                           <tr key={`${shot.id}-edit`} className="editor-row">
                             <td colSpan={8}>
-                              <StoryboardView projectId={projectId} shot={shot} assets={assets} onSubmit={onSubmit} />
+                              <StoryboardView projectId={projectId} shot={shot} assets={assets} onSubmit={onSubmit} providers={providers} onChanged={onAssetsChanged} onError={onError} />
                               <BlockoutView
                                 projectId={projectId}
                                 shot={shot}
@@ -235,6 +235,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                                 onReviewed={onReviewed}
                               />
                               <ShotEditor
+                                key={`${shot.id}-${shot.duration_s}-${list.length}`}
                                 projectId={projectId}
                                 scene={scene}
                                 shot={shot}
@@ -243,6 +244,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                                 onError={onError}
                                 onMoveUp={i > 0 ? () => move(scene, list, i, -1) : undefined}
                                 onMoveDown={i < list.length - 1 ? () => move(scene, list, i, 1) : undefined}
+                                onMergeNext={i < list.length - 1 ? () => run(() => api.mergeNext(projectId, shot.id)) : undefined}
                                 onDuplicate={() => run(() => api.duplicateShot(projectId, shot.id))}
                                 onDelete={() => {
                                   onSelectShot(null);

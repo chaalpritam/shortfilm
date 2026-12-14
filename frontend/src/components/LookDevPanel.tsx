@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { Asset, BibleEntry, JobRequest, Look, PackTarget, Project, ProviderInfo } from "../api";
+import { api, Asset, BibleEntry, JobRequest, Look, LookPreset, PackTarget, Project, ProviderInfo } from "../api";
 import { BY_HAND, ByHand, imageProviders, ProviderPick, SlotGallery } from "./art";
 
 interface Props {
@@ -82,6 +82,7 @@ export default function LookDevPanel({ project, bible, assets, providers, onSave
       </p>
 
       <h3>Look bible</h3>
+      <Presets projectId={project.id} dirty={dirty} canSave={Object.values(look).some((v) => v.length > 0)} onError={onError} onPick={(next) => setLook({ ...EMPTY, ...next })} onSaveLook={onSaveLook} />
       <div className="look-form">
         {FIELDS.map((f) => (
           <label key={f.key}>
@@ -150,5 +151,64 @@ export default function LookDevPanel({ project, bible, assets, providers, onSave
         </div>
       ))}
     </section>
+  );
+}
+
+// Start from a saved look (or one of the built-in ones), or keep this one for other films.
+function Presets({ projectId, dirty, canSave, onPick, onSaveLook, onError }: { projectId: string; dirty: boolean; canSave: boolean; onPick: (look: Look) => void; onSaveLook: (look: Look) => Promise<void>; onError: (msg: string) => void }) {
+  const [list, setList] = useState<LookPreset[]>([]);
+  const [picked, setPicked] = useState("");
+  const [name, setName] = useState("");
+  const load = () => api.lookPresets().then(setList).catch((e) => onError(e.message));
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const preset = list.find((p) => p.name === picked);
+
+  async function run(fn: () => Promise<unknown>) {
+    try {
+      await fn();
+      load();
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  return (
+    <div className="inline-form presets">
+      <select value={picked} onChange={(e) => setPicked(e.target.value)} aria-label="Saved looks">
+        <option value="">Start from a look…</option>
+        {list.map((p) => (
+          <option key={p.name} value={p.name}>
+            {p.name}
+            {p.builtin ? "" : " (yours)"}
+          </option>
+        ))}
+      </select>
+      <button
+        className="small"
+        disabled={!preset}
+        title="Replaces the look below, and sets the grain and fades that go with it"
+        onClick={() =>
+          run(async () => {
+            const project = await api.applyLookPreset(projectId, picked);
+            onPick(project.look as Look);
+            await onSaveLook({ ...EMPTY, ...project.look });
+          })
+        }
+      >
+        Use it
+      </button>
+      {preset && !preset.builtin && (
+        <button className="small subtle" onClick={() => run(() => api.deleteLookPreset(picked)).then(() => setPicked(""))}>
+          Delete
+        </button>
+      )}
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name this look" aria-label="Name for this look" maxLength={60} />
+      <button className="small" disabled={!name.trim() || dirty || !canSave} title={dirty ? "Save the look first" : "Keep this look for other films"} onClick={() => run(() => api.saveLookPreset(projectId, name.trim())).then(() => setName(""))}>
+        Keep
+      </button>
+    </div>
   );
 }

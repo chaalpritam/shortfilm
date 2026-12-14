@@ -1,10 +1,15 @@
-import { api, Asset, JobRequest, Shot } from "../api";
+import { ChangeEvent } from "react";
+
+import { api, Asset, JobRequest, ProviderInfo, Shot } from "../api";
 
 interface Props {
   projectId: string;
   shot: Shot;
   assets: Asset[];
   onSubmit: (req: JobRequest) => void;
+  providers: ProviderInfo[];
+  onChanged: () => void;
+  onError: (msg: string) => void;
 }
 
 interface Line {
@@ -16,13 +21,32 @@ interface Line {
 }
 
 // The shot's storyboard and scratch dialogue: approve framing and timing before anything costs money.
-export default function StoryboardView({ projectId, shot, assets, onSubmit }: Props) {
+export default function StoryboardView({ projectId, shot, assets, onSubmit, providers, onChanged, onError }: Props) {
   const active = assets.filter((a) => a.shot_id === shot.id && a.is_active);
   const board = active.find((a) => a.kind === "storyboard");
-  const audio = active.find((a) => a.kind === "dialogue_audio");
+  const audio = active.find((a) => a.kind === "dialogue_audio" && a.slot === "main");
+  const final = active.find((a) => a.kind === "dialogue_audio" && a.slot === "final");
+  const studio = providers.find((p) => p.id === "elevenlabs");
   const lines = (audio?.meta.lines as Line[] | undefined) ?? [];
   const hasDialogue = (shot.spec.dialogue?.length ?? 0) > 0;
   const retimed = typeof audio?.meta.retimed_from_s === "number" ? (audio.meta.retimed_from_s as number) : null;
+
+  async function uploadFinal(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    form.append("kind", "dialogue_audio");
+    form.append("slot", "final");
+    form.append("shot_id", shot.id);
+    try {
+      await api.uploadAsset(projectId, form);
+      onChanged();
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   return (
     <div className="storyboard" onClick={(e) => e.stopPropagation()}>
@@ -59,6 +83,14 @@ export default function StoryboardView({ projectId, shot, assets, onSubmit }: Pr
           ) : (
             <p className="muted small">No scratch reading yet.</p>
           )}
+          {final && (
+            <>
+              <span className="small">
+                Final recording v{final.version}, used in the film{final.stale ? ", but the lines have changed since" : ""}
+              </span>
+              <audio src={api.assetUrl(projectId, final.id)} controls preload="metadata" />
+            </>
+          )}
         </div>
       )}
 
@@ -70,6 +102,17 @@ export default function StoryboardView({ projectId, shot, assets, onSubmit }: Pr
           <button className="small" onClick={() => onSubmit({ kind: "dialogue.generate", shot_id: shot.id, params: {} })}>
             {audio ? "Read lines again" : "Read lines"}
           </button>
+        )}
+        {hasDialogue && studio && !studio.problem && (
+          <button className="small" title="Final voices with ElevenLabs (needs its key in Settings). Shot lengths stay as they are." onClick={() => onSubmit({ kind: "dialogue.generate", shot_id: shot.id, params: { provider: "elevenlabs", final: true } })}>
+            {final ? "Record final again" : "Record final"}
+          </button>
+        )}
+        {hasDialogue && (
+          <label className="file-button small">
+            Upload final recording
+            <input type="file" accept="audio/*" onChange={uploadFinal} />
+          </label>
         )}
       </div>
     </div>
