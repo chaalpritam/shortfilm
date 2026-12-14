@@ -288,3 +288,24 @@ button.link { background: none; border: none; padding: 0; color: var(--accent); 
 .score.v-warn { color: var(--warn); }
 .score.v-fail { color: var(--bad); }
 .qa-open { margin-top: 0.7rem; }
+
+/* ---------- Phase 4: video takes ---------- */
+.compare { width: 100%; display: flex; flex-direction: column; gap: 0.4rem; }
+.compare-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+@media (max-width: 720px) { .compare-pair { grid-template-columns: 1fr; } }
+.compare-pair figure { margin: 0; }
+.compare-pair video { width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 4px; display: block; }
+.compare-controls { display: flex; gap: 0.6rem; align-items: center; }
+.compare-controls input[type="range"] { flex: 1; padding: 0; accent-color: var(--accent); }
+.num { font-variant-numeric: tabular-nums; }
+.take-facts { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.take-facts .tag { margin-left: 0; }
+.inline-label { display: inline-flex; gap: 0.4rem; align-items: center; }
+.inline-label select { padding: 0.2rem 0.4rem; font-size: 0.8rem; }
+.take-strip { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.take-strip button { padding: 0; width: 7rem; border: 2px solid transparent; background: none; font-size: 0.75rem; color: var(--muted); }
+.take-strip button.on { border-color: var(--accent); color: var(--text); }
+.take-strip video { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; border-radius: 3px; display: block; }
+.take-refs { margin: 0; padding-left: 1.1rem; }
+.take-refs a { color: var(--accent); }
+.by-hand .tool { width: 9rem; padding: 0.2rem 0.5rem; font-size: 0.8rem; }

@@ -2,7 +2,7 @@
 
 export type Stage =
   | "breakdown" | "storyboard" | "dialogue" | "blockout" | "lookdev"
-  | "keyframes" | "qa" | "video" | "assembly";
+  | "keyframes" | "qa" | "video" | "sound" | "lipsync" | "assembly";
 
 export type QualityMode = "draft" | "final";
 export type JobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
@@ -54,6 +54,32 @@ export interface PromptPack {
   negative: string;
   midjourney: string;
   refs: { asset_id: string; role: "composition" | "character" | "location" | "style"; label: string; mime_type: string | null }[];
+  hints: string[];
+}
+
+export interface TakeSuggestion {
+  provider: string;
+  name: string;
+  reason: string;
+  mode: string | null;
+  estimate_usd: number | null; // one take
+  wins: number;
+  ready: boolean;
+  problem: string | null;
+}
+
+export interface TakePack {
+  shot_id: string;
+  scene_id: string;
+  title: string;
+  shot_kind: string;
+  prompt: string;
+  full_prompt: string;
+  negative: string;
+  refs: { asset_id: string; role: "first_frame" | "last_frame" | "blockout" | "depth" | "character"; label: string; mime_type: string | null }[];
+  shot_s: number;
+  make_s: number;
+  suggestions: TakeSuggestion[];
   hints: string[];
 }
 
@@ -340,6 +366,9 @@ export const api = {
   openInBlender: (pid: string, shotId: string) => post<Asset>(`${P(pid)}/shots/${shotId}/blockout/open`, {}),
   voices: () => request<VoiceList>("GET", "/api/settings/voices"),
   promptPack: (pid: string, target: PackTarget) => post<PromptPack>(`${P(pid)}/prompt-pack`, target),
+  takePack: (pid: string, shotId: string, corrections: string[] = []) =>
+    post<TakePack>(`${P(pid)}/shots/${shotId}/take-pack`, { corrections }),
+  approveTake: (pid: string, aid: string, approved: boolean) => post<Asset>(`${P(pid)}/takes/${aid}/approve`, { approved }),
 
   reviews: (pid: string) => get<QAView[]>(`${P(pid)}/qa`),
   decideReview: (pid: string, id: string, decision: "accepted" | "rejected" | null) => patch<QAView>(`${P(pid)}/qa/${id}`, { decision }),

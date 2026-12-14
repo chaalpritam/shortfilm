@@ -4,6 +4,7 @@ import { api, Asset, Issue, JobRequest, label, ProviderInfo, Scene, Shot } from 
 import BlockoutView from "./BlockoutView";
 import KeyframesView from "./KeyframesView";
 import StoryboardView from "./StoryboardView";
+import TakesView from "./TakesView";
 import { Reviews } from "./review";
 import ShotEditor from "./ShotEditor";
 
@@ -71,6 +72,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
           const total = list.reduce((t, s) => t + s.duration_s, 0);
           const blocked = list.filter((s) => blockoutOf(s.id)).length;
           const boarded = list.filter((s) => assets.some((a) => a.shot_id === s.id && a.kind === "storyboard" && a.is_active)).length;
+          const filmed = list.filter((s) => assets.some((a) => a.shot_id === s.id && a.kind === "video_take" && a.is_active)).length;
           const talking = list.filter((s) => (s.spec.dialogue?.length ?? 0) > 0);
           const read = talking.filter((s) => assets.some((a) => a.shot_id === s.id && a.kind === "dialogue_audio" && a.is_active)).length;
           const animatic = assets.find((a) => a.kind === "animatic" && a.slot === "main" && a.scene_id === scene.id && a.is_active);
@@ -87,6 +89,7 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                   <div className="muted small">
                     {list.length} shots · {total.toFixed(1)}s{scene.characters?.length ? ` · ${scene.characters.join(", ")}` : ""}
                     {list.length > 0 && ` · boards ${boarded}/${list.length} · blockout ${blocked}/${list.length}`}
+                    {filmed > 0 && ` · takes ${filmed}/${list.length}`}
                     {talking.length > 0 && ` · lines read ${read}/${talking.length}`}
                   </div>
                 </div>
@@ -219,6 +222,16 @@ export default function ShotListPanel({ projectId, scenes, shots, issues, select
                                 reviews={reviews}
                                 critic={critic}
                                 onCritic={onCritic}
+                                onReviewed={onReviewed}
+                              />
+                              <TakesView
+                                projectId={projectId}
+                                shot={shot}
+                                assets={assets}
+                                onSubmit={onSubmit}
+                                onChanged={onAssetsChanged}
+                                onError={onError}
+                                reviews={reviews}
                                 onReviewed={onReviewed}
                               />
                               <ShotEditor

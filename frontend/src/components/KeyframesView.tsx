@@ -27,7 +27,6 @@ export default function KeyframesView({ projectId, shot, assets, providers, onSu
   const [variants, setVariants] = useState(2);
   const frames: ("first" | "last")[] = MOVING.has(shot.spec.camera_move ?? "") ? ["first", "last"] : ["first"];
   const mine = assets.filter((a) => a.shot_id === shot.id && a.kind === "keyframe");
-  const take = assets.find((a) => a.shot_id === shot.id && a.kind === "video_take" && a.is_active);
   const checkable = assets.filter((a) => a.shot_id === shot.id && !a.stale && (a.kind === "keyframe" || a.kind === "video_take"));
   const unchecked = checkable.filter((a) => {
     const view = reviews[a.id];
@@ -41,6 +40,7 @@ export default function KeyframesView({ projectId, shot, assets, providers, onSu
     params: { provider, critic, variants, frames: [frame] },
   });
   const refinePrice = usePrice(projectId, provider === BY_HAND ? null : refine(frames[0]));
+  const canEdit = options.find((p) => p.id === provider)?.modes.includes("edit") && provider !== "mock-image";
   const hasBlockout = assets.some((a) => a.shot_id === shot.id && a.kind === "blockout_video" && a.is_active);
 
   return (
@@ -68,6 +68,7 @@ export default function KeyframesView({ projectId, shot, assets, providers, onSu
             <div className="art-cell" key={frame}>
               <SlotGallery projectId={projectId} versions={versions} label={frame === "first" ? "First frame" : "Last frame"} onChanged={onChanged} onError={onError} reviews={reviews} />
               {active && review && <ReviewCard projectId={projectId} asset={active} view={review} onChanged={onReviewed} onError={onError} />}
+              {active && canEdit && <ChangeOne onChange={(change) => onSubmit({ kind: "image.edit", shot_id: shot.id, params: { provider, asset_id: active.id, change } })} />}
               {provider === BY_HAND ? (
                 <ByHand
                   key={corrections.join()}
@@ -96,12 +97,27 @@ export default function KeyframesView({ projectId, shot, assets, providers, onSu
           );
         })}
       </div>
-      {take && reviews[take.id] && (
-        <div>
-          <strong className="small">VIDEO TAKE</strong>
-          <ReviewCard projectId={projectId} asset={take} view={reviews[take.id]} onChanged={onReviewed} onError={onError} />
-        </div>
-      )}
     </div>
+  );
+}
+
+// "Make her coat red": a new version of the picked frame with one thing changed.
+function ChangeOne({ onChange }: { onChange: (change: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      className="inline-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        onChange(text.trim());
+        setText("");
+      }}
+    >
+      <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Change one thing, e.g. red coat" aria-label="Change one thing in this frame" />
+      <button className="small" type="submit" disabled={!text.trim()}>
+        Change
+      </button>
+    </form>
   );
 }
