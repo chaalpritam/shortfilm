@@ -198,6 +198,46 @@ class QAReport(SQLModel, table=True):
     created_at: datetime = Field(default_factory=utcnow)
 
 
+class Timeline(SQLModel, table=True):
+    """The film's edit (see shortfilm.edit.timeline). One per project."""
+
+    project_id: str = Field(foreign_key="project.id", primary_key=True)
+    clips: list[dict[str, Any]] = Field(default_factory=list, sa_column=Column(JSON))
+    settings: dict[str, Any] = Field(default_factory=dict, sa_column=Column(JSON))
+    # False: clips follow the shot list's order. True once the user has reordered the edit.
+    custom_order: bool = False
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SoundCue(SQLModel, table=True):
+    """Music or an effect placed in the film, from the film's start or a shot's."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="project.id", index=True)
+    asset_id: str = Field(foreign_key="asset.id", index=True)
+    shot_id: str | None = Field(default=None, foreign_key="shot.id", index=True)
+    at_s: float = 0.0  # after the start of the shot (or the film)
+    duration_s: float | None = None  # None = to the end of the sound (looped: of the shot/film)
+    loop: bool = False
+    gain_db: float = 0.0
+    fade_s: float = 0.0  # in and out
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ReviewNote(SQLModel, table=True):
+    """A remark about a moment of a cut, a take or a picture."""
+
+    id: str = Field(default_factory=new_id, primary_key=True)
+    project_id: str = Field(foreign_key="project.id", index=True)
+    asset_id: str | None = Field(default=None, foreign_key="asset.id", index=True)
+    shot_id: str | None = Field(default=None, foreign_key="shot.id", index=True)
+    at_s: float | None = None  # seconds into the clip
+    author: str = ""
+    text: str
+    resolved: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+
+
 class CostEntry(SQLModel, table=True):
     """One billable call to a provider. Project spend is the sum of these."""
 

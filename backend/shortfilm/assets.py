@@ -19,7 +19,16 @@ from typing import Any
 
 from sqlmodel import Session, func, select
 
-from shortfilm.models import Asset, AssetInput, AssetKind, QAReport, Scene, Shot
+from shortfilm.models import (
+    Asset,
+    AssetInput,
+    AssetKind,
+    QAReport,
+    ReviewNote,
+    Scene,
+    Shot,
+    SoundCue,
+)
 from shortfilm.storage import ProjectStorage, safe_filename
 
 
@@ -161,6 +170,10 @@ def delete_asset(session: Session, storage: ProjectStorage, asset: Asset) -> Non
         raise AssetError("other assets were made from this one; delete those first")
     if session.exec(select(Scene.id).where(Scene.script_asset_id == asset.id)).first():
         raise AssetError("scenes were imported from this script; re-import another version first")
+    if session.exec(select(SoundCue.id).where(SoundCue.asset_id == asset.id)).first():
+        raise AssetError("this sound is placed in the film; remove it from the edit first")
+    for note in session.exec(select(ReviewNote).where(ReviewNote.asset_id == asset.id)):
+        session.delete(note)
     for edge in session.exec(select(AssetInput).where(AssetInput.asset_id == asset.id)):
         session.delete(edge)
     for report in session.exec(select(QAReport).where(QAReport.asset_id == asset.id)):

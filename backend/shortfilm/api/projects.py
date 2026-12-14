@@ -29,8 +29,11 @@ from shortfilm.models import (
     Project,
     QAReport,
     QualityMode,
+    ReviewNote,
     Scene,
     Shot,
+    SoundCue,
+    Timeline,
     utcnow,
 )
 
@@ -163,7 +166,8 @@ def delete_project(project_id: str, session: SessionDep, storage: StorageDep) ->
     asset_ids = select(Asset.id).where(Asset.project_id == project_id)
     session.exec(delete(AssetInput).where(AssetInput.asset_id.in_(asset_ids)))
     session.exec(delete(AssetInput).where(AssetInput.input_asset_id.in_(asset_ids)))
-    session.exec(delete(QAReport).where(QAReport.project_id == project_id))
+    for table in (QAReport, ReviewNote, SoundCue, Timeline):
+        session.exec(delete(table).where(table.project_id == project_id))
     session.exec(delete(Asset).where(Asset.project_id == project_id))
     session.exec(delete(CostEntry).where(CostEntry.project_id == project_id))
     session.exec(delete(Job).where(Job.project_id == project_id))
@@ -220,6 +224,9 @@ def delete_scene(project_id: str, scene_id: str, session: SessionDep) -> None:
     has_assets = session.exec(select(Asset.id).where(Asset.scene_id == scene_id)).first()
     if has_assets:
         raise HTTPException(409, "Scene has assets; delete them first")
+    shot_ids = select(Shot.id).where(Shot.scene_id == scene_id)
+    for table in (ReviewNote, SoundCue):
+        session.exec(delete(table).where(table.shot_id.in_(shot_ids)))
     session.exec(delete(Shot).where(Shot.scene_id == scene_id))
     session.delete(scene)
     session.commit()
@@ -272,6 +279,8 @@ def delete_shot(project_id: str, shot_id: str, session: SessionDep) -> None:
     _ensure_unlocked(scene)
     if session.exec(select(Asset.id).where(Asset.shot_id == shot_id)).first():
         raise HTTPException(409, "Shot has assets; delete them first")
+    for table in (ReviewNote, SoundCue):
+        session.exec(delete(table).where(table.shot_id == shot_id))
     session.delete(shot)
     session.commit()
 
