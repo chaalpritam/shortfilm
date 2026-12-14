@@ -22,31 +22,30 @@ def test_settings_lists_catalog_and_secrets(client):
     view = client.get("/api/settings").json()
     ids = {p["id"]: p for p in view["providers"]}
     assert ids["mock-image"]["implemented"] is True
-    assert ids["nano-banana"]["implemented"] is False
+    assert ids["nano-banana"]["implemented"] is True
+    assert ids["runway"]["implemented"] is False
     assert ids["manual"]["upload_only"] is True
     names = {s["name"] for s in view["secrets"]}
-    assert {"GEMINI_API_KEY", "FAL_KEY", "ANTHROPIC_API_KEY"} <= names
+    assert {"FAL_KEY", "ANTHROPIC_API_KEY"} <= names
 
 
 def test_secrets_are_stored_privately_and_never_returned(client, settings, monkeypatch):
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    assert (
-        client.put("/api/settings/secrets/GEMINI_API_KEY", json={"value": "abc"}).status_code == 204
-    )
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    assert client.put("/api/settings/secrets/FAL_KEY", json={"value": "abc"}).status_code == 204
     assert client.put("/api/settings/secrets/NOT_A_KEY", json={"value": "x"}).status_code == 404
 
     body = client.get("/api/settings").text
     assert "abc" not in body
-    status = {s["name"]: s for s in json.loads(body)["secrets"]}["GEMINI_API_KEY"]
+    status = {s["name"]: s for s in json.loads(body)["secrets"]}["FAL_KEY"]
     assert status == {**status, "configured": True, "source": "app"}
 
     mode = stat.S_IMODE(settings.secrets_path.stat().st_mode)
     assert mode == 0o600
 
-    client.delete("/api/settings/secrets/GEMINI_API_KEY")
-    monkeypatch.setenv("GEMINI_API_KEY", "from-env")
+    client.delete("/api/settings/secrets/FAL_KEY")
+    monkeypatch.setenv("FAL_KEY", "from-env")
     status = {s["name"]: s for s in client.get("/api/settings").json()["secrets"]}
-    assert status["GEMINI_API_KEY"]["source"] == "env"
+    assert status["FAL_KEY"]["source"] == "env"
 
 
 def test_stage_defaults_validation(client):
@@ -58,7 +57,7 @@ def test_stage_defaults_validation(client):
     assert unknown.status_code == 400
 
 
-def test_submit_rejects_unrunnable_providers(client):
+def test_submit_rejects_unrunnable_providers(client, monkeypatch):
     pid = client.post("/api/projects", json={"name": "P"}).json()["id"]
 
     def submit(provider):
@@ -67,7 +66,9 @@ def test_submit_rejects_unrunnable_providers(client):
             json={"kind": "image.generate", "params": {"prompt": "x", "provider": provider}},
         )
 
-    assert "not built yet" in submit("nano-banana").json()["detail"]
+    monkeypatch.delenv("FAL_KEY", raising=False)
+    assert "not built yet" in submit("midjourney").json()["detail"]
+    assert "needs API key(s): FAL_KEY" in submit("nano-banana").json()["detail"]
     assert "upload-only" in submit("manual").json()["detail"]
     assert "does not handle" in submit("mock-video").json()["detail"]
     # No provider given → resolves to the first runnable one for the stage.
@@ -79,7 +80,7 @@ def test_submit_rejects_unrunnable_providers(client):
 def test_shot_override_beats_project_override(client):
     pid = client.post("/api/projects", json={"name": "P"}).json()["id"]
     res = client.patch(
-        f"/api/projects/{pid}", json={"provider_overrides": {"keyframes": "nano-banana"}}
+        f"/api/projects/{pid}", json={"provider_overrides": {"keyframes": "midjourney"}}
     )
     assert res.status_code == 200
     scene = client.post(f"/api/projects/{pid}/scenes", json={}).json()
@@ -91,7 +92,7 @@ def test_shot_override_beats_project_override(client):
             json={"kind": "image.generate", "params": {"prompt": "x"}, **extra},
         )
 
-    # Project prefers nano-banana, which is not built yet.
+    # Project prefers a model with no adapter.
     assert submit(shot_id=shot["id"]).status_code == 400
     client.patch(
         f"/api/projects/{pid}/shots/{shot['id']}",

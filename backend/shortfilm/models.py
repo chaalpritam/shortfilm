@@ -33,6 +33,8 @@ class Stage(StrEnum):
     keyframes = "keyframes"
     qa = "qa"
     video = "video"
+    sound = "sound"
+    lipsync = "lipsync"
     assembly = "assembly"
 
 
@@ -46,7 +48,8 @@ class AssetKind(StrEnum):
     shot_list = "shot_list"
     storyboard = "storyboard"
     dialogue_audio = "dialogue_audio"
-    music = "music"  # temp score for the animatic (uploaded)
+    music = "music"  # score: temp for the animatic, then the film's
+    sfx = "sfx"  # sound effects and ambience
     animatic = "animatic"
     blockout_video = "blockout_video"
     control_pass = "control_pass"

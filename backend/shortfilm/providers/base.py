@@ -21,6 +21,8 @@ class ProviderType(StrEnum):
     image = "image"
     video = "video"
     tts = "tts"
+    sound = "sound"
+    lipsync = "lipsync"
     llm = "llm"
     vision = "vision"
     blockout = "blockout"
@@ -52,6 +54,10 @@ class ProviderInfo(BaseModel):
     implemented: bool = True  # False = listed in the catalog, adapter not written yet
     upload_only: bool = False  # the user supplies files by hand (no API call)
     max_duration_s: float | None = None
+    # Clip lengths a video model can make, when it only offers some; shortest first.
+    durations_s: list[float] = []
+    # Frame shapes a video model can make (empty = any).
+    aspect_ratios: list[str] = []
     notes: str = ""
     # Picked first when no default is set for a stage (e.g. free local tools over mocks).
     preferred: bool = False
@@ -86,6 +92,8 @@ class VideoRequest(BaseModel):
     height: int = 720
     seed: int | None = None
     quality: QualityMode = QualityMode.draft
+    negative_prompt: str = ""
+    with_audio: bool = False  # ask the model for its own sound, if it makes any
 
 
 class GeneratedFile(BaseModel):
@@ -98,6 +106,10 @@ class GeneratedFile(BaseModel):
 
 class ProviderError(RuntimeError):
     pass
+
+
+class ContentRefused(ProviderError):
+    """The service's content filter turned the request down."""
 
 
 class Provider(ABC):
@@ -126,6 +138,13 @@ class ImageProvider(Provider):
 
 
 class VideoProvider(Provider):
+    def clip_length(self, wanted_s: float) -> float:
+        """How long a clip this model returns when asked for at least ``wanted_s``."""
+        lengths = self.info.durations_s
+        return (
+            next((d for d in lengths if d >= wanted_s - 0.01), lengths[-1]) if lengths else wanted_s
+        )
+
     @abstractmethod
     def estimate(self, req: VideoRequest) -> float: ...
 

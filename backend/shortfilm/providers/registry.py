@@ -7,6 +7,8 @@ Capabilities listed for planned providers are what the plan expects; check each 
 docs when writing its adapter, since model features change often.
 """
 
+from typing import TYPE_CHECKING
+
 from sqlmodel import Session
 
 from shortfilm.models import AppSetting, Project, Shot, Stage
@@ -18,6 +20,9 @@ from shortfilm.providers.base import (
     VideoMode,
 )
 from shortfilm.providers.mock import MockImageProvider, MockVideoProvider
+
+if TYPE_CHECKING:
+    from shortfilm.secrets import SecretStore
 
 _ADAPTERS: dict[str, Provider] = {}
 _PLANNED: dict[str, ProviderInfo] = {}
@@ -56,67 +61,40 @@ def _register_builtin_breakdown() -> None:
     register_adapter(MeasuredCritic())
     register_adapter(ClaudeCritic())
 
+    from shortfilm.providers import fal
+
+    for cls in (
+        fal.NanoBananaProvider, fal.FluxDepthProvider, fal.SeedanceProvider, fal.KlingProvider,
+        fal.VeoProvider, fal.WanVaceProvider, fal.SyncLipsyncProvider,
+    ):  # fmt: skip
+        register_adapter(cls())
+
 
 MANUAL = ProviderInfo(
     id="manual",
     name="Manual upload",
     type=ProviderType.image,
-    stages=[Stage.storyboard, Stage.lookdev, Stage.keyframes, Stage.video, Stage.dialogue],
+    stages=[
+        Stage.storyboard,
+        Stage.lookdev,
+        Stage.keyframes,
+        Stage.video,
+        Stage.dialogue,
+        Stage.sound,
+        Stage.lipsync,
+    ],
     modes=["upload"],
     upload_only=True,
     notes="Make the file anywhere (e.g. Midjourney's own app) and upload it to the shot.",
 )
 
 _planned(
-    id="nano-banana",
-    name="Nano Banana (Google Gemini image)",
-    type=ProviderType.image,
-    stages=[Stage.storyboard, Stage.lookdev, Stage.keyframes],
-    modes=[ImageMode.text_to_image, ImageMode.reference_images, ImageMode.edit],
-    secrets=["GEMINI_API_KEY"],
-    notes="Default keyframe model: official API, multi-image references for identity.",
-)
-_planned(
     id="midjourney",
     name="Midjourney",
     type=ProviderType.image,
     stages=[Stage.lookdev, Stage.keyframes],
     modes=[ImageMode.text_to_image, ImageMode.reference_images],
-    notes="Check for an official API before building; until then use Manual upload.",
-)
-_planned(
-    id="flux",
-    name="FLUX (via fal.ai)",
-    type=ProviderType.image,
-    stages=[Stage.storyboard, Stage.keyframes],
-    modes=[ImageMode.text_to_image, ImageMode.control, ImageMode.edit],
-    secrets=["FAL_KEY"],
-    notes="Depth/pose-controlled keyframes straight from the blockout passes.",
-)
-_planned(
-    id="seedance",
-    name="Seedance (ByteDance)",
-    type=ProviderType.video,
-    stages=[Stage.video],
-    modes=[VideoMode.text_to_video, VideoMode.image_to_video, VideoMode.first_last_frame],
-    secrets=["FAL_KEY"],
-    notes="Access via fal.ai, Replicate or BytePlus; confirm route and modes.",
-)
-_planned(
-    id="kling",
-    name="Kling",
-    type=ProviderType.video,
-    stages=[Stage.video],
-    modes=[VideoMode.image_to_video, VideoMode.first_last_frame],
-    secrets=["FAL_KEY"],
-)
-_planned(
-    id="veo",
-    name="Veo (Google)",
-    type=ProviderType.video,
-    stages=[Stage.video],
-    modes=[VideoMode.text_to_video, VideoMode.image_to_video],
-    secrets=["GEMINI_API_KEY"],
+    notes="No official API: copy the prompt from the shot and upload the result.",
 )
 _planned(
     id="runway",
@@ -134,23 +112,6 @@ _planned(
     modes=[VideoMode.image_to_video, VideoMode.video_to_video],
     secrets=["LUMA_API_KEY"],
 )
-_planned(
-    id="wan-vace",
-    name="Wan VACE (open model)",
-    type=ProviderType.video,
-    stages=[Stage.video],
-    modes=[VideoMode.image_to_video, VideoMode.video_to_video],
-    secrets=["FAL_KEY"],
-    notes="Depth/pose control from the blockout: best fit for exact blocking.",
-)
-_planned(
-    id="elevenlabs",
-    name="ElevenLabs",
-    type=ProviderType.tts,
-    stages=[Stage.dialogue],
-    secrets=["ELEVENLABS_API_KEY"],
-    notes="Scratch dialogue for timing (Phase 1.5), final voices (Phase 6).",
-)
 
 
 def catalog() -> list[ProviderInfo]:
@@ -167,6 +128,16 @@ def info(provider_id: str) -> ProviderInfo | None:
 
 def adapter(provider_id: str) -> Provider | None:
     return _ADAPTERS.get(provider_id)
+
+
+def available(secrets: "SecretStore | None", stage: Stage) -> list[str]:
+    """Providers that could run this stage right now: installed, with their keys."""
+    return [
+        i.id
+        for i in runnable_for(stage)
+        if not _ADAPTERS[i.id].problem()
+        and all(secrets is not None and secrets.get(n) for n in i.secrets)
+    ]
 
 
 def known_secret_names() -> set[str]:
