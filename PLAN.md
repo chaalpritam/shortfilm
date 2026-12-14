@@ -137,6 +137,9 @@ produces a corrected prompt instead. Takes are judged from five sampled frames: 
 stillness are measured, flicker and morphing are left to Claude.
 
 ## Phase 4 — Video generation per shot
+**Done.** Seedance, Kling, Veo and Wan VACE through fal.ai, or by hand. Runway and Luma are not built.
+Handles are at the end only: first-frame models start on the keyframe.
+
 | Mode | Inputs | Best for |
 |---|---|---|
 | Image → video | keyframe + motion prompt | most shots |
@@ -153,6 +156,8 @@ stillness are measured, flicker and morphing are left to Claude.
 - User: model per shot, multiple takes, side-by-side compare vs. blockout, approve.
 
 ## Phase 5 — Assembly, finishing & export
+**Done**, except AI upscaling: 4K is a plain enlargement.
+
 - Timeline from approved takes using blockout timing; **cut on action** points from blockout.
 - Missing shots fall back to blockout clip → the film always plays end to end.
 - **Finishing:** color-match every shot to a reference frame, film LUT, unified grain,
@@ -162,6 +167,8 @@ stillness are measured, flicker and morphing are left to Claude.
 - User: transitions per cut, trim handles, resolution/aspect, audio on/off.
 
 ## Phase 6 — Audio, lip-sync & collaboration
+**Done.** Sharing is a review package (zip) rather than a hosted page, to stay local-first.
+
 - Final dialogue (per-character voices), **lip-sync / close-up pass** for dialogue shots.
 - Music & SFX generation/library, mix.
 - **NLE round-trip:** re-import edited OTIO timeline from Resolve/Premiere.
@@ -194,8 +201,8 @@ finished minute.
 |---|---|---|
 | Script format | Fountain first, then FDX, then PDF | assumed — confirm |
 | Local vs hosted | **Local-first Mac app** (Blender runs locally) | assumed — confirm |
-| Providers / keys | Adapters for all; `mock` + `manual` work with no keys | pending keys |
-| Audio in v1 | Scratch TTS for timing (Phase 1.5); final audio Phase 6 | assumed — confirm |
+| Providers / keys | Adapters for all; `mock` + `manual` work with no keys | no keys; paid adapters untested live |
+| Audio in v1 | Scratch TTS for timing (Phase 1.5); final audio Phase 6 | done |
 | Breakdown LLM | Claude Opus 5.5 with server-side refusal fallbacks; offline rules provider is the free default | done (Phase 1) |
 | Blender | Blender 5.1 installed; renders run headless with EEVEE (Workbench for masks) | done |
 | Phase order | Phase 2 built before 1.5 once Blender was installed | done |

@@ -4,12 +4,12 @@ Turn a locked short-film script into a finished short: script breakdown → stor
 scratch dialogue → Blender blockout → AI keyframes → AI video per shot → assembled film. You
 review, pick and redo things at every stage.
 
-The full phased plan is in [PLAN.md](PLAN.md). **Status: Phases 0 (foundation), 1 (script & breakdown), 1.5 (storyboards & scratch audio), 2 (Blender blockout), 3 (look development & keyframes, by hand or with any connected image model) and 3.5 (quality check) are done.**
+The full phased plan is in [PLAN.md](PLAN.md). **Status: all phases are built.** Everything works with no API keys, by hand or offline; adding a key in Settings switches on the matching paid models. The paid adapters were written from each service's public docs and tested against stand-ins, not yet with real keys.
 
 ## Requirements
 
 - macOS with [uv](https://docs.astral.sh/uv/), Node 20+ and [pnpm](https://pnpm.io)
-- FFmpeg (`brew install ffmpeg`): used by the mock providers now, and by assembly later
+- FFmpeg (`brew install ffmpeg`): used for every clip, cut and sound
 - Blender 4.2 or newer (`brew install --cask blender`), for the blockout. Found automatically
   on PATH or in /Applications; set `SHORTFILM_BLENDER_PATH` to use another copy.
 
@@ -45,9 +45,8 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
 - **Costs and budgets**: every job is priced before it runs. Project and scene budgets block
   over-budget jobs unless you choose "Run anyway".
 - **Providers**: image and video adapter interfaces; offline FFmpeg **mock** providers so the
-  pipeline runs with no keys; a **manual upload** provider (e.g. for Midjourney). The planned
-  providers (Nano Banana, Seedance, Kling, Veo, Runway, Luma, Wan VACE, FLUX, ElevenLabs,
-  ...) are listed in Settings; their adapters come in later phases.
+  pipeline runs with no keys; a **manual upload** provider (e.g. for Midjourney). Runway,
+  Luma and a Midjourney API are listed in Settings but have no adapter.
 - **Provider choice per stage**: global default → project override → shot override.
 
 ## What Phase 1 adds
@@ -70,6 +69,61 @@ Set `SHORTFILM_DATA_DIR` to keep data somewhere else.
   add, duplicate, reorder, delete; lock a scene to freeze it.
 - **Bible**: characters, locations and props, seeded from the script and filled in by the
   breakdown. Edits you make are kept on re-import.
+
+## With and without keys
+
+| Step | No key | With a key |
+|---|---|---|
+| Breakdown | Rule-based | Claude (`ANTHROPIC_API_KEY`) |
+| Boards, scratch lines, blockout | Free on this Mac | – |
+| Look and keyframes | Copy the prompt into Midjourney, upload the result | Nano Banana, FLUX (`FAL_KEY`) |
+| Quality check | Measured checks | Claude |
+| Video takes | Copy the prompt and frames into any app, upload the take | Seedance, Kling, Veo, Wan VACE (`FAL_KEY`) |
+| Final dialogue | Upload recordings | ElevenLabs (`ELEVENLABS_API_KEY`) |
+| Lip-sync | Download the take and its sound, upload the synced take | Sync Lipsync 2 (`FAL_KEY`) |
+| Music and effects | Offline backgrounds, or upload files | ElevenLabs |
+| Edit, finish, render, export | Free on this Mac | – |
+
+## What Phase 6 adds
+
+- **Run everything**: one button takes a scene or the film through every step that can run,
+  filling in only what is missing. Steps with no model are skipped and say why; the whole run
+  is priced against your budget first. Nothing is approved for you.
+- **Final dialogue** beside the scratch reading: recorded by ElevenLabs (a voice per character
+  in the Bible) or uploaded. It never changes shot lengths.
+- **Lip-sync** for a take, as a new version with the same trim room.
+- **Music and effects**: a library, placed from the film's start or a shot's, with level, fades
+  and looping. Offline backgrounds: rain, wind, sea, city, machine hum, room tone, night drone.
+- **Looks to start from**: five built in, plus your own, usable in every film.
+- **Review notes** on a cut. **Send it to someone**: a zip with the video and a page that opens
+  in any browser; they send back a small notes file. Nothing is uploaded anywhere.
+- **Merge with next** joins two shots. Boards, blockouts and scratch lines of the second are
+  dropped (they are free to remake); it refuses if that shot has pictures or takes you made.
+
+## What Phase 5 adds
+
+- **The film** always plays from start to end: each shot shows its chosen take, else its
+  blockout, keyframe, board or a slate. The edit follows the shot list until you reorder it.
+- **Edit**: drag to reorder, start later, change lengths, leave shots out, dissolve or fade
+  through black, and cut-on-action points read from the blockout.
+- **Finish**: colour matching between shots, a .cube LUT, film grain, deflicker, smoothing for
+  low-frame-rate takes, fades, any aspect ratio. Draft, final or 4K (4K is a plain enlargement,
+  not AI upscaling).
+- **Sound mix**: dialogue, music and effects levels, music lowered under speech, and loudness
+  set to −14 LUFS (or a broadcast level).
+- **Other editing apps**: export OpenTimelineIO, Final Cut XML, EDL and SRT subtitles. An
+  edited .otio can be brought back; you see what would change before it is used. Dissolves
+  appear as markers in Final Cut XML.
+
+## What Phase 4 adds
+
+- **Video takes** per shot: first frame, first and last frame, or following the blockout's depth.
+  Takes get extra time at the end to trim; long shots are made in pieces and joined.
+- **Suggested model** for each kind of shot, which learns from the takes you approve.
+- If a model refuses a prompt, a plainer one is tried, then the next model.
+- **By hand**: copy the motion prompt, download the frames, upload the take.
+- **Compare** a take with the blockout or another take, playing in step. Approve one.
+- **Change one thing** about a picture and keep the rest (needs Nano Banana).
 
 ## What Phase 3.5 adds
 
@@ -151,6 +205,9 @@ backend/   FastAPI app (shortfilm/), tests/
   shortfilm/api/        HTTP routes
   shortfilm/jobs/       queue, events, built-in jobs
   shortfilm/providers/  adapter interfaces, mock adapters, catalog, generation jobs
+  shortfilm/video/      take prompts, model suggestions, takes, lip-sync
+  shortfilm/audio/      voices, sounds and music
+  shortfilm/edit/       the edit, rendering, exports, bringing an edit back
   shortfilm/qa/         measured checks, critics, reviews, refining
   shortfilm/assets.py   versioning, lineage, stale propagation
   shortfilm/costs.py    spend, reservations, budget checks
